@@ -3,7 +3,7 @@ Rutas de inventario: importación, plantilla, opciones y exportación.
 """
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import Response
 
 from backend.repositorios import inventario as repo_inventario
 from backend.servicios.acceso import obtener_cliente_seguro
@@ -58,14 +58,16 @@ def exportar_inventario(request: Request):
         cliente_seguro, taller_id = obtener_cliente_seguro(request)
         exigir_modulo(taller_id, "inventario")
 
-        ruta_completa, nombre_archivo = exportar(cliente_seguro, taller_id)
-        return FileResponse(
-            ruta_completa,
+        contenido, nombre_archivo = exportar(cliente_seguro, taller_id)
+        return Response(
+            content=contenido,
             media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            filename=nombre_archivo
+            headers={"Content-Disposition": f'attachment; filename="{nombre_archivo}"'},
         )
 
     except HTTPException:
         raise
     except Exception as e:
-        return {"status": "error_critico", "motivo_exacto": str(e)}
+        # El detalle técnico queda en el registro del servidor, no en la respuesta
+        print(f"[exportar-inventario] error: {e}")
+        return {"status": "error_critico", "motivo_exacto": "No se pudo generar el archivo de inventario."}

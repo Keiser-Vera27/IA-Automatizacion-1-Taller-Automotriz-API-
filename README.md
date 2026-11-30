@@ -71,6 +71,20 @@ módulo importa lo que usa y exporta solo lo necesario; `main.js` expone al HTML
   `export` si otro módulo la usa; si la llama un botón del HTML, agrégala en
   `main.js`.
 
+## Seguridad
+
+- **Aislamiento por taller:** el taller de cada usuario sale solo de su token
+  (`app_metadata.taller_id`, que únicamente asigna el administrador). Toda
+  consulta filtra por `taller_id`; las tablas tienen RLS en Supabase.
+- **Acceso:** todas las rutas exigen sesión, salvo `/login` y la cotización
+  pública (protegida por un token aleatorio). El panel `/admin` exige el rol
+  `superadmin`. Lo comprueba `tests/test_seguridad.py`.
+- **Navegador:** CORS cerrado (solo `ORIGENES_PERMITIDOS`), encabezados de
+  seguridad en todas las respuestas, HTML de Geor IA saneado y datos escapados.
+- **Archivos:** el Excel subido tiene un límite de 5 MB y los Excel generados
+  no permiten fórmulas inyectadas en los textos.
+- **Dependencias:** versiones fijas; `pip-audit -r requirements.txt` las revisa.
+
 ## Ejecución local
 
 ```bash

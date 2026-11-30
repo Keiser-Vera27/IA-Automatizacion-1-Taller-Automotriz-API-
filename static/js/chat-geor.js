@@ -5,6 +5,7 @@
 // archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
 
+import { sanearHTML } from './utilidades.js';
 import { enviarReporte } from './cierre-ordenes.js';
 import { escaparHTML } from './modal-aviso.js';
 import { cargarVehiculosPendientes, fijarVehiculoDestacado, filtroEstadoActual, ponerTexto, ultimosVehiculos } from './panel-vehiculos.js';
@@ -108,7 +109,9 @@ function agregarMensajeGeor(mensaje, tipo, { markdown = false } = {}) {
         mostrarGeorTrabajando();
         return;
     }
-    let cuerpo = markdown && typeof marked !== 'undefined' ? marked.parse(mensaje) : mensaje;
+    // Se sanea ANTES de agregar los botones propios de la app (pie): lo que viene
+    // del servidor o de la IA nunca puede traer scripts ni eventos onclick.
+    let cuerpo = sanearHTML(markdown && typeof marked !== 'undefined' ? marked.parse(mensaje) : mensaje);
     if (tipo === 'success') {
         cuerpo = `<span class="resultado">${ICONO_OK}Listo</span><div style="margin-top:4px">${cuerpo}</div>`;
     }

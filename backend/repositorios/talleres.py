@@ -33,10 +33,6 @@ def existe(taller_id) -> list[dict]:
     return supabase.table("talleres").select("id").eq("id", taller_id).execute().data
 
 
-def buscar_por_email(email: str) -> list[dict]:
-    return supabase.table("talleres").select("id").eq("email", email).execute().data
-
-
 def estado_suscripcion(taller_id) -> list[dict]:
     return supabase.table("talleres").select("estado_pago, fecha_vencimiento").eq("id", taller_id).execute().data
 

@@ -3,10 +3,9 @@ Autenticación y aislamiento multi-taller: valida el token, obtiene el
 taller del usuario, revisa la suscripción y entrega un cliente con sus permisos.
 """
 
-from datetime import datetime
-
 from fastapi import HTTPException, Request
 
+from backend.core.tiempo import hoy_ecuador_str
 from backend.repositorios import talleres, usuarios
 
 # ==============================================================================
@@ -22,13 +21,11 @@ def obtener_cliente_seguro(request: Request):
 
     try:
         usuario = usuarios.obtener_usuario(token)
+        # El taller viene SOLO de app_metadata, que únicamente el administrador puede
+        # escribir (al crear el usuario). Nunca se deduce del correo: una cuenta nueva
+        # con el mismo correo de un taller no debe poder entrar a sus datos.
         taller_id = usuario.app_metadata.get("taller_id") if usuario.app_metadata else None
-        
-        if not taller_id and usuario.email:
-            taller_por_email = talleres.buscar_por_email(usuario.email)
-            if taller_por_email:
-                taller_id = taller_por_email[0]["id"]
-    except Exception as e:
+    except Exception:
         raise HTTPException(status_code=401, detail="Sesión inválida o expirada")
 
     if not taller_id:
@@ -48,7 +45,8 @@ def obtener_cliente_seguro(request: Request):
             "Por favor, comunícate con Keiser para gestionar la reactivación de tu cuenta"
         )
 
-        if estado_pago == "suspendido" or (fecha_vencimiento and datetime.now().strftime("%Y-%m-%d") > fecha_vencimiento):
+        # Fecha de Ecuador (no la del servidor, que está en UTC y adelantaba el corte 5 horas)
+        if estado_pago == "suspendido" or (fecha_vencimiento and hoy_ecuador_str() > str(fecha_vencimiento)[:10]):
             raise HTTPException(status_code=402, detail=mensaje_amable)
 
     cliente_seguro = usuarios.cliente_del_usuario(token)

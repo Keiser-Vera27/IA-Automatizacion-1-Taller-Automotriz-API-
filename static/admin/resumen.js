@@ -224,7 +224,7 @@ function pintarAlertas() {
     const items = alertasSistema.filter(a => a.tipo !== 'riesgo')
         // Las fechas del servidor vienen como "(2026-11-29)": se muestran como "el 29 nov 2026"
         .map(a => ({ nivel: NIVEL[a.tipo] || 'azul',
-                     html: String(a.mensaje || '').replace(/\s*\((\d{4}-\d{2}-\d{2})\)/g, (_, f) => `, el ${fechaCorta(f)}`) }));
+                     html: esc(String(a.mensaje || '')).replace(/\s*\((\d{4}-\d{2}-\d{2})\)/g, (_, f) => `, el ${fechaCorta(f)}`) }));
     (ultimoResumen?.talleres || []).forEach(t => {
         const u = t.uso_semanal || [];
         if (t.salud === 'bajando') {

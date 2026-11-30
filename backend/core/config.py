@@ -26,3 +26,8 @@ DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY")
 
 # Dirección pública fija para los links que se envían al cliente (opcional).
 URL_PUBLICA = os.getenv("URL_PUBLICA")
+
+# Otros dominios desde los que el navegador puede llamar a la API (CORS), separados
+# por comas. La app y el panel se sirven desde el mismo dominio (/web), así que
+# normalmente queda vacío.
+ORIGENES_PERMITIDOS = [o.strip() for o in os.getenv("ORIGENES_PERMITIDOS", "").split(",") if o.strip()]

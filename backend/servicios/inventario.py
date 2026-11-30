@@ -4,7 +4,6 @@ conversión de celdas.
 """
 
 import io
-import os
 import re
 from datetime import datetime
 
@@ -160,8 +159,10 @@ def importar_planilla(archivo: UploadFile, taller_id):
 
 def _leer_excel(archivo: UploadFile) -> dict:
     """Todas las hojas del archivo: {nombre_hoja: DataFrame}."""
+    contenido = archivo.file.read(TAMANO_MAXIMO_EXCEL + 1)
+    if len(contenido) > TAMANO_MAXIMO_EXCEL:
+        raise HTTPException(status_code=413, detail="El archivo pasa de 5 MB. Divide el inventario en varios archivos.")
     try:
-        contenido = archivo.file.read()
         # sheet_name=None -> diccionario {nombre_hoja: DataFrame} con TODAS las hojas.
         # dtype=object: no convertir códigos como '0012' en 12.
         return pd.read_excel(io.BytesIO(contenido), sheet_name=None, dtype=object)
@@ -263,12 +264,12 @@ def _guardar_por_lotes(taller_id, lista: list[dict], hoja_de_codigo: dict, resum
             ya_guardados = sum(h["nuevos"] + h["actualizados"] for h in resumen_hojas)
             raise HTTPException(
                 status_code=500,
-                detail=(f"Error guardando el inventario en la base de datos ({e_lote}). "
+                detail=(f"Error guardando el inventario en la base de datos. "
                         f"Se guardaron {ya_guardados} repuestos antes del error; "
                         f"puedes volver a importar el archivo sin riesgo de duplicar códigos, "
                         f"pero las cantidades de los ya guardados se sumarían de nuevo.")
                 if ya_guardados else
-                f"Error guardando el inventario en la base de datos: {e_lote}. No se guardó ningún repuesto."
+                "Error guardando el inventario en la base de datos. No se guardó ningún repuesto."
             )
         for r in resultado:
             info = hoja_de_codigo.get(r.get("codigo"))
@@ -279,6 +280,7 @@ def _guardar_por_lotes(taller_id, lista: list[dict], hoja_de_codigo: dict, resum
 # ==============================================================================
 # PLANTILLA DE EXCEL PARA CARGAR EL INVENTARIO
 # ==============================================================================
+TAMANO_MAXIMO_EXCEL = 5 * 1024 * 1024   # 5 MB: de sobra para miles de repuestos
 FILAS_PREPARADAS = 1000  # filas con formato y validación listas para llenar
 _MORADO, _LILA, _TINTA = "7030EF", "EDE7FB", "14102B"
 # Ejemplos; el taller puede renombrarlas o duplicarlas (Sensores, Sockets...).
@@ -428,9 +430,9 @@ def _hoja_de_instrucciones(wb):
     return ins
 
 
-def exportar(cliente_seguro, taller_id) -> tuple[str, str]:
-    """Guarda el inventario del taller en un Excel de auditoría.
-    Devuelve (ruta del archivo, nombre para la descarga)."""
+def exportar(cliente_seguro, taller_id) -> tuple[bytes, str]:
+    """Inventario del taller en Excel. Devuelve (contenido del .xlsx, nombre del archivo).
+    Se arma en memoria: cada taller recibe siempre su propio archivo."""
     inv = repo_inventario.todo_del_taller(cliente_seguro, taller_id)
     df_inventario = pd.DataFrame(inv)
 
@@ -439,14 +441,20 @@ def exportar(cliente_seguro, taller_id) -> tuple[str, str]:
             "id", "codigo", "nombre", "marca", "proveedor", "aplicacion",
             "cantidad", "costo", "precio_venta", "fecha_actualizacion"
         ])
-
-    carpeta_respaldos = "respaldos_excel"
-    os.makedirs(carpeta_respaldos, exist_ok=True)
+    df_inventario = df_inventario.apply(lambda col: col.map(texto_seguro_para_excel))
 
     hoy_archivo = datetime.now(ZONA_ECUADOR).strftime("%d-%m-%Y")
     nombre_archivo = f"Auditoria_Inventario_{hoy_archivo}.xlsx"
-    ruta_completa = os.path.join(carpeta_respaldos, nombre_archivo)
-
-    with pd.ExcelWriter(ruta_completa, engine='openpyxl') as writer:
+    buffer = io.BytesIO()
+    with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
         df_inventario.to_excel(writer, sheet_name='Inventario', index=False)
-    return ruta_completa, nombre_archivo
+    return buffer.getvalue(), nombre_archivo
+
+
+def texto_seguro_para_excel(valor):
+    """Un texto que empieza con = + - @ se abriría en Excel como FÓRMULA (podría
+    ejecutar algo en la computadora de quien abre el archivo). Se le antepone un
+    apóstrofo para que Excel lo muestre como texto. Los números no cambian."""
+    if isinstance(valor, str) and valor[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + valor
+    return valor
