@@ -3,11 +3,11 @@ Materiales por servicio: kits que se calculan según el vehículo y se
 descuentan (o devuelven) del inventario.
 """
 
-from postgrest.exceptions import APIError
-
-from backend.core.config import supabase
 from backend.core.normalizacion import _entero_o_none, _num, _sin_tildes
 from backend.core.tiempo import _instante
+from backend.repositorios import catalogo as repo_catalogo
+from backend.repositorios import inventario as repo_inventario
+from backend.repositorios import reparaciones as repo_reparaciones
 from backend.servicios.modulos import modulo_activo
 
 # ------------------------------------------------------------------------------
@@ -39,10 +39,8 @@ def calcular_materiales(taller_id, lineas: list[dict], modelo: str, cilindros,
     kit_rows, incluidos = [], {}
     if servicio_ids and usar_kits:
         try:
-            kit_rows = (supabase.table("servicio_materiales").select("*")
-                        .eq("taller_id", taller_id).in_("servicio_id", servicio_ids).execute().data) or []
-            for sv in (supabase.table("servicios").select("id, materiales_incluidos")
-                       .eq("taller_id", taller_id).in_("id", servicio_ids).execute().data or []):
+            kit_rows = repo_catalogo.materiales_de_servicios(taller_id, servicio_ids)
+            for sv in repo_catalogo.materiales_incluidos(taller_id, servicio_ids):
                 incluidos[str(sv["id"])] = sv.get("materiales_incluidos") is not False
         except Exception as e:
             print(f"Materiales por servicio no disponibles (¿falta la migración 2026-09-24?): {e}")
@@ -52,13 +50,11 @@ def calcular_materiales(taller_id, lineas: list[dict], modelo: str, cilindros,
     inv_por_id, inv_por_codigo = {}, {}
     ids_inv = sorted({r["inventario_id"] for r in kit_rows}, key=str)
     if ids_inv:
-        for f in (supabase.table("inventario").select("id, codigo, nombre, cantidad, costo, precio_venta")
-                  .eq("taller_id", taller_id).in_("id", ids_inv).execute().data or []):
+        for f in repo_inventario.por_ids(taller_id, ids_inv):
             inv_por_id[str(f["id"])] = f
     codigos = sorted({str(r["codigo"]) for r in repuestos_manuales})
     if codigos:
-        for f in (supabase.table("inventario").select("id, codigo, nombre, cantidad, costo, precio_venta")
-                  .eq("taller_id", taller_id).in_("codigo", codigos).execute().data or []):
+        for f in repo_inventario.por_codigos(taller_id, codigos):
             inv_por_codigo[str(f["codigo"])] = f
             inv_por_id.setdefault(str(f["id"]), f)
     ids_manuales = {str(inv_por_codigo[str(r["codigo"])]["id"]) for r in repuestos_manuales if str(r["codigo"]) in inv_por_codigo}
@@ -145,7 +141,7 @@ def registrar_materiales_en_orden(taller_id, reparacion_id, items: list[dict], r
     if not items:
         return
     try:
-        ya_en_orden = supabase.table("reparacion_detalles").select("*").eq("reparacion_id", reparacion_id).execute().data or []
+        ya_en_orden = repo_reparaciones.detalles(reparacion_id)
     except Exception:
         ya_en_orden = []
     for it in items:
@@ -158,10 +154,9 @@ def registrar_materiales_en_orden(taller_id, reparacion_id, items: list[dict], r
             if it["origen"] == "manual" and any(
                     mismo(x) and str(x.get("trabajo") or "").startswith("Cotización N°") for x in ya_en_orden):
                 continue
-            inv_actual = (supabase.table("inventario").select("cantidad").eq("id", it["inventario_id"])
-                          .eq("taller_id", taller_id).limit(1).execute().data or [{}])[0]
+            inv_actual = repo_inventario.obtener(taller_id, it["inventario_id"], "cantidad") or {}
             nueva_cant = max(0, int(inv_actual.get("cantidad") or 0) - int(it["cantidad"]))
-            supabase.table("inventario").update({"cantidad": nueva_cant}).eq("id", it["inventario_id"]).eq("taller_id", taller_id).execute()
+            repo_inventario.fijar_cantidad(taller_id, it["inventario_id"], nueva_cant)
             fila = {
                 "reparacion_id": reparacion_id,
                 "inventario_id": it["inventario_id"],
@@ -175,7 +170,7 @@ def registrar_materiales_en_orden(taller_id, reparacion_id, items: list[dict], r
                 # Mismo instante que la fecha_salida si este mensaje cerró la orden:
                 # así al reabrirla se sabe qué materiales vinieron con el cierre
                 fila["registrado_en"] = registrado_en
-            insertar_detalle_repuesto(fila)
+            repo_reparaciones.insertar_detalle(fila)
             ya_en_orden.append(fila)
         except Exception as e_repuesto:
             # Un material con problema no tumba el resto
@@ -187,31 +182,13 @@ def total_materiales_cobrables(items: list[dict]) -> float:
     return round(sum(float(i.get("precio_unitario") or 0) * float(i.get("cantidad") or 0)
                      for i in items if not i.get("incluido")), 2)
 
-def insertar_detalle_repuesto(fila: dict):
-    """Inserta en reparacion_detalles; si faltan las columnas nuevas (migración
-    2026-09-24 sin ejecutar), guarda sin ellas."""
-    try:
-        return supabase.table("reparacion_detalles").insert(fila).execute()
-    except APIError as e:
-        # registrado_en: migración 2026-10-07; precio_lista: 2026-10-05; origen/trabajo/incluido: 2026-09-24
-        if "registrado_en" in str(e):
-            return insertar_detalle_repuesto({k: v for k, v in fila.items() if k != "registrado_en"})
-        if "precio_lista" in str(e):
-            return insertar_detalle_repuesto({k: v for k, v in fila.items() if k != "precio_lista"})
-        if any(c in str(e) for c in ("origen", "trabajo", "incluido")):
-            return supabase.table("reparacion_detalles").insert(
-                {k: v for k, v in fila.items() if k not in ("origen", "trabajo", "incluido", "precio_lista", "registrado_en")}).execute()
-        raise
-
-
 def devolver_materiales_de_cierre(taller_id, orden: dict, claves_trabajos_cierre: set[str]) -> list[str]:
     """Devuelve al stock y quita de la orden los materiales que trajo el cierre:
     los marcados con la hora del cierre (registrado_en) y los kits de los
     trabajos del cierre (órdenes cerradas antes de existir registrado_en)."""
     salida = _instante(orden.get("fecha_salida"))
     try:
-        detalles = (supabase.table("reparacion_detalles").select("*, inventario(codigo, nombre)")
-                    .eq("reparacion_id", orden["id"]).execute().data or [])
+        detalles = repo_reparaciones.detalles_con_inventario(orden["id"])
     except Exception as e:
         print(f"No se pudieron leer los materiales de la orden {orden['id']} al reabrir: {e}")
         return []
@@ -222,17 +199,14 @@ def devolver_materiales_de_cierre(taller_id, orden: dict, claves_trabajos_cierre
         if not del_cierre or det.get("id") is None:
             continue
         try:
-            borrado = (supabase.table("reparacion_detalles").delete().eq("id", det["id"])
-                       .eq("reparacion_id", orden["id"]).execute().data or [])
+            borrado = repo_reparaciones.quitar_detalle(orden["id"], det["id"])
             if not borrado:
                 continue   # otro proceso ya lo quitó: no se devuelve dos veces al stock
             if det.get("inventario_id") is not None and modulo_activo(taller_id, "inventario"):
-                inv = (supabase.table("inventario").select("cantidad").eq("id", det["inventario_id"])
-                       .eq("taller_id", taller_id).limit(1).execute().data or [None])[0]
+                inv = repo_inventario.obtener(taller_id, det["inventario_id"], "cantidad")
                 if inv is not None:
                     nueva = int(inv.get("cantidad") or 0) + int(round(float(det.get("cantidad") or 0)))
-                    supabase.table("inventario").update({"cantidad": nueva}).eq("id", det["inventario_id"]) \
-                        .eq("taller_id", taller_id).execute()
+                    repo_inventario.fijar_cantidad(taller_id, det["inventario_id"], nueva)
             nombre = (det.get("inventario") or {}).get("nombre") or (det.get("inventario") or {}).get("codigo") or "material"
             devueltos.append(f"{_num(float(det.get('cantidad') or 0))} × {nombre}")
         except Exception as e:

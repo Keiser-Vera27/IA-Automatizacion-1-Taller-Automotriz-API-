@@ -6,7 +6,7 @@ con caché y dependencias entre módulos.
 import time
 from fastapi import HTTPException, Request
 
-from backend.core.config import supabase
+from backend.repositorios import modulos as repo_modulos, talleres as repo_talleres
 from backend.core.tiempo import hoy_ecuador_str
 
 # ==============================================================================
@@ -110,11 +110,10 @@ def calcular_modulos(modulos_plan, excepciones, hoy: str | None = None) -> set:
 def leer_config_modulos(taller_id) -> tuple[str, list[str], list[dict]]:
     """(plan del taller, módulos de ese plan, excepciones del taller).
     Lanza excepción si la migración de planes aún no se ejecutó."""
-    fila = supabase.table("talleres").select("plan_codigo").eq("id", taller_id).limit(1).execute().data or []
+    fila = repo_talleres.plan(taller_id)
     plan = (fila[0].get("plan_codigo") if fila else None) or "pro"
-    modulos_plan = [f["modulo"] for f in (supabase.table("plan_modulos").select("modulo")
-                                          .eq("plan_codigo", plan).execute().data or [])]
-    excepciones = supabase.table("taller_modulos").select("*").eq("taller_id", taller_id).execute().data or []
+    modulos_plan = [f["modulo"] for f in repo_modulos.modulos_del_plan(plan)]
+    excepciones = repo_modulos.excepciones_del_taller(taller_id)
     return plan, modulos_plan, excepciones
 
 
@@ -176,9 +175,9 @@ def error_migracion_planes(e: Exception):
 
 def leer_planes() -> list[dict]:
     """Planes con sus módulos: [{codigo, nombre, precios..., modulos: [...]}]."""
-    planes = supabase.table("planes").select("*").order("orden").execute().data or []
+    planes = repo_modulos.listar_planes()
     por_plan: dict[str, list] = {}
-    for f in supabase.table("plan_modulos").select("*").execute().data or []:
+    for f in repo_modulos.listar_modulos_de_planes():
         por_plan.setdefault(f["plan_codigo"], []).append(f["modulo"])
     for p in planes:
         p["modulos"] = [m for m in MODULOS if m in por_plan.get(p["codigo"], [])]
@@ -197,7 +196,7 @@ def registrar_historial_modulos(request: Request, filas: list[dict]):
         return
     email = getattr(request.state, "admin_email", None) or "admin"
     try:
-        supabase.table("modulos_historial").insert([{**f, "admin_email": email} for f in filas]).execute()
+        repo_modulos.registrar_historial([{**f, "admin_email": email} for f in filas])
     except Exception as e:
         print(f"No se pudo guardar el historial de módulos: {e}")
 
@@ -214,15 +213,14 @@ def validar_dependencias(modulos: set) -> str | None:
 
 def estado_modulos_taller(taller_id: str) -> dict:
     """Todo lo que el panel necesita para la ventana 'Módulos' de un taller."""
-    taller = supabase.table("talleres").select("*").eq("id", taller_id).limit(1).execute().data
+    taller = repo_talleres.obtener_uno(taller_id)
     if not taller:
         raise HTTPException(status_code=404, detail="Ese taller no existe")
     taller = taller[0]
     planes = leer_planes()
     plan_codigo = taller.get("plan_codigo") or "pro"
     plan = next((p for p in planes if p["codigo"] == plan_codigo), {"modulos": []})
-    excepciones = {e["modulo"]: e for e in supabase.table("taller_modulos").select("*")
-                   .eq("taller_id", taller_id).execute().data or []}
+    excepciones = {e["modulo"]: e for e in repo_modulos.excepciones_del_taller(taller_id)}
     hoy = hoy_ecuador_str()
     efectivos = calcular_modulos(plan["modulos"], excepciones.values(), hoy)
 
@@ -244,8 +242,7 @@ def estado_modulos_taller(taller_id: str) -> dict:
             "bloqueado": pedido and k not in efectivos,
         })
     try:
-        historial = (supabase.table("modulos_historial").select("*").eq("taller_id", taller_id)
-                     .order("fecha", desc=True).limit(15).execute().data or [])
+        historial = repo_modulos.historial_del_taller(taller_id, 15)
     except Exception:
         historial = []
     return {

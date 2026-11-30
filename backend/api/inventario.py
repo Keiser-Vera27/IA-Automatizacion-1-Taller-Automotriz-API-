@@ -9,9 +9,9 @@ from datetime import datetime
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
-from backend.core.config import supabase
-from backend.core.seguridad import obtener_cliente_seguro
+from backend.servicios.acceso import obtener_cliente_seguro
 from backend.core.tiempo import ZONA_ECUADOR, ahora_utc_str
+from backend.repositorios import inventario as repo_inventario
 from backend.servicios.inventario import (
     COLUMNAS_PLANTILLA_INVENTARIO,
     HOJAS_IGNORADAS,
@@ -154,11 +154,7 @@ def importar_inventario(request: Request, archivo: UploadFile = File(...)):
     for inicio in range(0, len(lista), TAMANO_LOTE):
         lote = lista[inicio:inicio + TAMANO_LOTE]
         try:
-            resultado = supabase.rpc("importar_inventario_lote", {
-                "p_taller_id": taller_id,
-                "p_items": lote,
-                "p_fecha": tiempo_actual,
-            }).execute().data or []
+            resultado = repo_inventario.importar_lote(taller_id, lote, tiempo_actual)
         except Exception as e_lote:
             print(f"[importar-inventario] fallo de lote taller={taller_id}: {e_lote}")
             ya_guardados = sum(h["nuevos"] + h["actualizados"] for h in resumen_hojas)
@@ -326,8 +322,7 @@ def opciones_inventario(request: Request):
     """Códigos del inventario del taller (para elegir materiales)."""
     _, taller_id = obtener_cliente_seguro(request)
     exigir_modulo(taller_id, "inventario")
-    filas = (supabase.table("inventario").select("codigo, nombre, cantidad, precio_venta").eq("taller_id", taller_id)
-             .order("codigo").limit(3000).execute()).data or []
+    filas = repo_inventario.opciones(taller_id)
     return {"repuestos": filas}
 
 @router.get("/exportar-inventario")
@@ -336,7 +331,7 @@ def exportar_inventario(request: Request):
         cliente_seguro, taller_id = obtener_cliente_seguro(request)
         exigir_modulo(taller_id, "inventario")
 
-        inv = cliente_seguro.table("inventario").select("*").eq("taller_id", taller_id).execute().data
+        inv = repo_inventario.todo_del_taller(cliente_seguro, taller_id)
         df_inventario = pd.DataFrame(inv)
 
         if df_inventario.empty:

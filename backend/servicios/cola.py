@@ -9,17 +9,11 @@ import hmac
 import json
 import time
 from fastapi import HTTPException
-from postgrest.exceptions import APIError
 
-from backend.core.config import SUPABASE_KEY, supabase
+from backend.core.config import SUPABASE_KEY
 from backend.core.normalizacion import _sin_tildes
+from backend.repositorios import cola_mensajes as repo_cola
 
-# Estados de la cola agrupados para el monitor del panel
-FILTROS_COLA = {
-    "errores": lambda q: q.ilike("estado", "Error%"),
-    "bloqueados": lambda q: q.ilike("estado", "Bloqueado%"),
-    "pendientes": lambda q: q.in_("estado", ["Pendiente", "Procesando"]),
-}
 # Solo se reprocesan mensajes que fallaron o se bloquearon: reprocesar uno ya
 # procesado (o que está en curso) podría registrar la misma orden dos veces.
 ESTADOS_NO_REPROCESABLES = ("Procesado", "Pendiente", "Procesando")
@@ -52,26 +46,17 @@ def verificar_borrador(token: str, taller_id) -> dict:
     return datos
 
 def encolar_registro(cliente, taller_id, texto: str, tiempo: str, resultado: dict | None):
-    """Guarda el mensaje en la cola. Si ya viene validado, se guarda también lo
-    extraído (el trabajador no vuelve a llamar a la IA). Si la columna
-    datos_extraidos aún no existe (migración sin ejecutar), se guarda sin ella."""
+    """Guarda el mensaje en la cola como Pendiente. Si ya viene validado, se
+    guarda también lo extraído (el trabajador no vuelve a llamar a la IA)."""
     fila = {"taller_id": taller_id, "texto": texto, "fecha_hora": tiempo, "estado": "Pendiente"}
-    if resultado is not None:
-        try:
-            cliente.table("cola_mensajes").insert({**fila, "datos_extraidos": resultado}).execute()
-            return
-        except APIError as e:
-            if "datos_extraidos" not in str(e):
-                raise
-            print("Aviso: falta la columna cola_mensajes.datos_extraidos; se encola sin datos pre-extraídos.")
-    cliente.table("cola_mensajes").insert(fila).execute()
+    repo_cola.encolar(cliente, fila, resultado)
 
 def obtener_datos_pre_extraidos(msj: dict) -> dict | None:
     """Datos ya validados que vienen con el mensaje de la cola (o None)."""
     if "datos_extraidos" in msj:
         return msj.get("datos_extraidos") or None
     try:  # la función RPC de la cola puede no devolver esta columna
-        fila = supabase.table("cola_mensajes").select("datos_extraidos").eq("id", msj["id"]).limit(1).execute().data
+        fila = repo_cola.datos_extraidos(msj["id"])
         return (fila[0].get("datos_extraidos") if fila else None) or None
     except Exception:
         return None

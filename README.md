@@ -24,10 +24,11 @@ backend/
   api/                  Rutas HTTP, un archivo por área del negocio
   trabajadores/         Procesos en segundo plano (cola de mensajes)
   ia/                   Prompts y gerente analítico
-  servicios/            Reglas del negocio (órdenes, garantías, caja, ...)
+  servicios/            Reglas del negocio (órdenes, garantías, caja, acceso, ...)
+  repositorios/         Único lugar que consulta Supabase (una tabla o grupo por archivo)
   ia/proveedores.py     Único lugar que habla con Groq y DeepSeek
   modelos/              Esquemas de entrada (Pydantic)
-  core/                 Configuración, seguridad, fechas y normalización
+  core/                 Configuración, fechas y normalización
 ```
 
 | Capa | Responsabilidad | Puede importar de |
@@ -35,10 +36,11 @@ backend/
 | `api` | Recibir la petición, validar el acceso y devolver la respuesta | todas las de abajo |
 | `trabajadores` | Procesar la cola de mensajes con la IA | ia, servicios, modelos, core |
 | `ia` (prompts, analista) | Qué se le pregunta a la IA y cómo se interpreta | servicios, proveedores, core |
-| `servicios` | Reglas del negocio | proveedores, modelos, core |
+| `servicios` | Reglas del negocio y acceso multi-taller | repositorios, proveedores, modelos, core |
+| `repositorios` | Leer y guardar en Supabase (tablas, funciones RPC y usuarios) | core |
 | `ia/proveedores` | Llamar a la IA con respaldo y límite de espera | core |
 | `modelos` | Forma de los datos que entran | core |
-| `core` | Configuración, seguridad multi-taller, fechas, limpieza de datos | nada del proyecto |
+| `core` | Configuración, fechas, limpieza de datos | nada del proyecto |
 
 Reglas que se verifican en `tests/test_arquitectura.py`:
 
@@ -46,11 +48,14 @@ Reglas que se verifican en `tests/test_arquitectura.py`:
 2. Un router de `api/` nunca importa otro router.
 3. Solo `backend/ia/proveedores.py` conoce a Groq y DeepSeek.
 4. Solo `backend/core/config.py` lee variables de entorno.
+5. Solo `backend/repositorios/` consulta Supabase.
 
 ### Dónde va cada cosa nueva
 
 - Una ruta nueva: en el archivo de `backend/api/` de su área (o uno nuevo, registrado en `main.py`).
 - Una regla del negocio: en `backend/servicios/`, nunca dentro de la ruta.
+- Una consulta nueva: como función con nombre claro en el repositorio de su tabla
+  (`backend/repositorios/`), nunca escrita dentro de una ruta o un servicio.
 - Un prompt: en `backend/ia/prompts.py`.
 - Un proveedor de IA nuevo: solo en `backend/ia/proveedores.py`.
 

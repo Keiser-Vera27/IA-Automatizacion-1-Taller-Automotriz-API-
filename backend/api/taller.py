@@ -5,8 +5,8 @@ Rutas con datos generales del taller autenticado y su tablero.
 from datetime import datetime
 from fastapi import APIRouter, HTTPException, Request
 
-from backend.core.config import supabase
-from backend.core.seguridad import obtener_cliente_seguro
+from backend.repositorios import talleres as repo_talleres
+from backend.servicios.acceso import obtener_cliente_seguro
 from backend.core.tiempo import ZONA_ECUADOR
 from backend.servicios.estadisticas import (
     MAX_DIAS_DASHBOARD,
@@ -28,7 +28,7 @@ def mi_taller(request: Request):
     ingresó el admin al crearlo, para mostrarlo en el saludo de bienvenida.
     """
     _, taller_id = obtener_cliente_seguro(request)
-    data = supabase.table("talleres").select("*").eq("id", taller_id).execute().data
+    data = repo_talleres.obtener(taller_id)
     fila = data[0] if data else {}
     nombre = fila.get("nombre") or "tu taller"
     # Módulos activos: la página oculta lo que el plan no incluye

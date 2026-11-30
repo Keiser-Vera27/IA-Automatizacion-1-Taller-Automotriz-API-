@@ -12,7 +12,6 @@ import re
 # (y anteriores), resumen de visitas y gasto, garantías vigentes e historial
 # completo de órdenes con sus trabajos y repuestos. Siempre filtrado por taller.
 MAX_ORDENES_FICHA = 500
-COLUMNAS_BUSQUEDA = "id, vehiculo, modelo, cliente, cedula, telefono, fecha_hora, estado"
 
 
 def _texto_busqueda(q: str) -> str:

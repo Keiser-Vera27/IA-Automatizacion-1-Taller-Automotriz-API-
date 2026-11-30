@@ -5,10 +5,12 @@ de ingresos, garantías, órdenes abiertas y alertas de inventario.
 
 from datetime import date, datetime, timedelta
 
-from backend.core.config import supabase
-from backend.core.consultas import _paginar
 from backend.core.normalizacion import _sin_tildes
 from backend.core.tiempo import ZONA_ECUADOR, fecha_ecuador, limites_dia_ecuador
+from backend.repositorios import catalogo as repo_catalogo
+from backend.repositorios import gastos as repo_gastos
+from backend.repositorios import inventario as repo_inventario
+from backend.repositorios import reparaciones as repo_reparaciones
 from backend.servicios.ordenes import ESTADO_CERRADO_SIN_COBRO, MOTIVOS_CIERRE_SIN_COBRO
 
 # ==============================================================================
@@ -93,13 +95,9 @@ def resumen_periodo(taller_id, desde: date, hasta: date, detalle: bool = True) -
     _, fin_utc = limites_dia_ecuador(hasta.isoformat())
     gran = granularidad(desde, hasta)
 
-    cerradas = _paginar(lambda: supabase.table("reparaciones")
-                        .select("id, estado, cobro, fecha_salida, trabajos, trabajo_realizado, motivo_cierre")
-                        .eq("taller_id", taller_id)
-                        .in_("estado", ["Terminado", ESTADO_CERRADO_SIN_COBRO])
-                        .gte("fecha_salida", inicio_utc).lte("fecha_salida", fin_utc))
-    gastos = _paginar(lambda: supabase.table("gastos").select("monto, fecha_hora")
-                      .eq("taller_id", taller_id).gte("fecha_hora", inicio_utc).lte("fecha_hora", fin_utc))
+    cerradas = repo_reparaciones.cerradas_para_resumen(taller_id, ["Terminado", ESTADO_CERRADO_SIN_COBRO],
+                                                       inicio_utc, fin_utc)
+    gastos = repo_gastos.montos_del_rango(taller_id, inicio_utc, fin_utc)
     terminadas = [o for o in cerradas if o.get("estado") == "Terminado"]
 
     facturado = sum(float(o.get("cobro") or 0) for o in terminadas)
@@ -135,14 +133,11 @@ def resumen_periodo(taller_id, desde: date, hasta: date, detalle: bool = True) -
         return r
 
     # Vehículos que ingresaron en el período (abiertos o no)
-    r["ingresados"] = (supabase.table("reparaciones").select("id", count="exact")
-                       .eq("taller_id", taller_id).gte("fecha_hora", inicio_utc).lte("fecha_hora", fin_utc)
-                       .limit(1).execute()).count or 0
+    r["ingresados"] = repo_reparaciones.contar_ingresadas(taller_id, inicio_utc, fin_utc)
 
     # ---- Servicios: agrupados por el servicio del catálogo (no por cómo se escribió)
     catalogo = {str(s["id"]): s.get("nombre_servicio") or "Servicio"
-                for s in (supabase.table("servicios").select("id, nombre_servicio")
-                          .eq("taller_id", taller_id).execute().data or [])}
+                for s in repo_catalogo.nombres(taller_id)}
     servicios: dict[str, dict] = {}
 
     def sumar_servicio(clave, nombre, precio):
@@ -192,12 +187,8 @@ def resumen_periodo(taller_id, desde: date, hasta: date, detalle: bool = True) -
 def garantias_periodo(taller_id, inicio_utc: str, fin_utc: str) -> dict | None:
     """Reclamos de garantía atendidos en el período y tasa de retorno."""
     try:
-        entregadas = (supabase.table("reparaciones").select("id", count="exact")
-                      .eq("taller_id", taller_id).eq("estado", "Terminado").gt("garantia_dias", 0)
-                      .gte("fecha_salida", inicio_utc).lte("fecha_salida", fin_utc).limit(1).execute()).count or 0
-        reclamos = _paginar(lambda: supabase.table("reparaciones").select("id, garantia_costo")
-                            .eq("taller_id", taller_id).not_.is_("garantia_orden_origen", "null")
-                            .gte("fecha_salida", inicio_utc).lte("fecha_salida", fin_utc))
+        entregadas = repo_reparaciones.contar_entregadas_con_garantia(taller_id, inicio_utc, fin_utc)
+        reclamos = repo_reparaciones.costos_de_reclamos(taller_id, inicio_utc, fin_utc)
     except Exception as e:
         print(f"Dashboard sin datos de garantías (¿faltan migraciones?): {e}")
         return None
@@ -211,9 +202,7 @@ def garantias_periodo(taller_id, inicio_utc: str, fin_utc: str) -> dict | None:
 
 def ordenes_abiertas(taller_id) -> dict:
     """Órdenes abiertas ahora mismo y las estancadas (más de DIAS_ORDEN_ESTANCADA días)."""
-    abiertas = _paginar(lambda: supabase.table("reparaciones")
-                        .select("id, vehiculo, cliente, modelo, motivo, oficial, fecha_hora")
-                        .eq("taller_id", taller_id).eq("estado", "Pendiente"))
+    abiertas = repo_reparaciones.abiertas(taller_id)
     hoy = datetime.now(ZONA_ECUADOR).date()
     estancadas = []
     for o in abiertas:
@@ -231,13 +220,10 @@ def ordenes_abiertas(taller_id) -> dict:
 def alertas_inventario(taller_id) -> dict:
     """Foto actual del inventario: lo que se acabó (y sí se usa), lo que se acabará
     pronto y el dinero parado en repuestos que no se mueven."""
-    inventario = _paginar(lambda: supabase.table("inventario").select("id, codigo, nombre, cantidad, costo")
-                          .eq("taller_id", taller_id))
+    inventario = repo_inventario.para_alertas(taller_id)
     hace_90, _ = limites_dia_ecuador((datetime.now(ZONA_ECUADOR).date() - timedelta(days=DIAS_SIN_MOVIMIENTO)).isoformat())
     hace_30, _ = limites_dia_ecuador((datetime.now(ZONA_ECUADOR).date() - timedelta(days=30)).isoformat())
-    ordenes = _paginar(lambda: supabase.table("reparaciones")
-                       .select("id, fecha_hora, reparacion_detalles(inventario_id, cantidad)")
-                       .eq("taller_id", taller_id).gte("fecha_hora", hace_90))
+    ordenes = repo_reparaciones.consumo_de_repuestos_desde(taller_id, hace_90)
     uso_90: dict[str, float] = {}
     uso_30: dict[str, float] = {}
     for o in ordenes:

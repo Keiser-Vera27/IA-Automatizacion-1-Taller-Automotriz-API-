@@ -7,10 +7,12 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter, HTTPException, Request
 from postgrest.exceptions import APIError
 
-from backend.core.config import supabase
 from backend.core.normalizacion import normalizar_metodo_pago, normalizar_nombre_tecnico
-from backend.core.seguridad import obtener_cliente_seguro
+from backend.servicios.acceso import obtener_cliente_seguro
 from backend.core.tiempo import ZONA_ECUADOR, hora_ecuador, limites_dia_ecuador, validar_fecha_iso
+from backend.repositorios import gastos as repo_gastos
+from backend.repositorios import reparaciones as repo_reparaciones
+from backend.repositorios import tecnicos as repo_tecnicos
 from backend.servicios.caja import ordenes_cerradas_del_dia
 from backend.servicios.garantias import CAUSAS_GARANTIA
 from backend.servicios.modulos import exigir_modulo
@@ -35,74 +37,33 @@ def reporte_del_dia(request: Request, fecha: str | None = None):
     cliente_seguro, taller_id = obtener_cliente_seguro(request)
     inicio_utc, fin_utc = limites_dia_ecuador(fecha)
 
-    ordenes_cerradas = (
-        # Cliente admin: el JOIN a reparacion_detalles no tiene política RLS de
-        # SELECT. Sigue aislado por .eq("taller_id", ...).
-        supabase.table("reparaciones")
-        .select("vehiculo, cliente, modelo, oficial, trabajo_realizado, cobro, metodo_pago, banco, "
-                "fecha_hora, fecha_salida, reparacion_detalles(cantidad, precio_unitario)")
-        .eq("taller_id", taller_id)
-        .eq("estado", "Terminado")
-        .gte("fecha_salida", inicio_utc)
-        .lte("fecha_salida", fin_utc)
-        .order("fecha_salida")   # cronológico: de la mañana a la noche
-        .execute()
-    ).data or []
+    ordenes_cerradas = repo_reparaciones.terminadas_para_caja(taller_id, inicio_utc, fin_utc)
 
-    egresos = (
-        cliente_seguro.table("gastos")
-        .select("monto, motivo, vehiculo, responsable, fecha_hora")
-        .eq("taller_id", taller_id)
-        .gte("fecha_hora", inicio_utc)
-        .lte("fecha_hora", fin_utc)
-        .order("fecha_hora")
-        .execute()
-    ).data or []
+    egresos = repo_gastos.del_rango(cliente_seguro, taller_id, inicio_utc, fin_utc)
 
     # Movimiento de vehículos: cuántos ingresaron hoy y cuántos siguen en el taller
-    ingresados_hoy = (
-        supabase.table("reparaciones").select("id", count="exact")
-        .eq("taller_id", taller_id).gte("fecha_hora", inicio_utc).lte("fecha_hora", fin_utc)
-        .limit(1).execute()
-    ).count or 0
+    ingresados_hoy = repo_reparaciones.contar_ingresadas(taller_id, inicio_utc, fin_utc)
     hoy_iso = datetime.now(ZONA_ECUADOR).date().isoformat()
     if not fecha or fecha >= hoy_iso:
-        pendientes_taller = (
-            supabase.table("reparaciones").select("id", count="exact")
-            .eq("taller_id", taller_id).eq("estado", "Pendiente")
-            .limit(1).execute()
-        ).count or 0
+        pendientes_taller = repo_reparaciones.contar_pendientes(taller_id)
     else:
         # Cuadre de un día pasado: vehículos que seguían en el taller al final de
         # ESE día (ingresaron hasta esa noche y no habían salido), no los de hoy.
-        siguen_pendientes = (
-            supabase.table("reparaciones").select("id", count="exact")
-            .eq("taller_id", taller_id).eq("estado", "Pendiente")
-            .lte("fecha_hora", fin_utc).limit(1).execute()
-        ).count or 0
-        salieron_despues = (
-            supabase.table("reparaciones").select("id", count="exact")
-            .eq("taller_id", taller_id).neq("estado", "Pendiente")
-            .lte("fecha_hora", fin_utc).gt("fecha_salida", fin_utc).limit(1).execute()
-        ).count or 0
+        siguen_pendientes = repo_reparaciones.contar_pendientes_hasta(taller_id, fin_utc)
+        salieron_despues = repo_reparaciones.contar_salidas_posteriores(taller_id, fin_utc)
         pendientes_taller = siguen_pendientes + salieron_despues
 
     # Vehículos cerrados SIN COBRO hoy (garantías, sin presupuesto, etc.).
     # No suman a ingresos ni comisiones, pero se muestran para el control.
     try:
-        cerrados_sin_cobro = (
-            supabase.table("reparaciones")
-            .select("vehiculo, cliente, modelo, oficial, fecha_salida, motivo_cierre, detalle_cierre")
-            .eq("taller_id", taller_id).eq("estado", ESTADO_CERRADO_SIN_COBRO)
-            .gte("fecha_salida", inicio_utc).lte("fecha_salida", fin_utc)
-            .order("fecha_salida")
-            .execute()
-        ).data or []
+        cerrados_sin_cobro = repo_reparaciones.cerradas_sin_cobro(
+            taller_id, ESTADO_CERRADO_SIN_COBRO, inicio_utc, fin_utc,
+            "vehiculo, cliente, modelo, oficial, fecha_salida, motivo_cierre, detalle_cierre", ordenar=True)
     except Exception:
         cerrados_sin_cobro = []   # migración aún no ejecutada
 
     # Porcentajes de comisión (cliente admin: tecnicos no tiene política RLS de SELECT)
-    tecnicos_bd = supabase.table("tecnicos").select("nombre, porcentaje_comision").eq("taller_id", taller_id).execute().data
+    tecnicos_bd = repo_tecnicos.con_comision(taller_id)
     mapa_comisiones = {normalizar_nombre_tecnico(t["nombre"]): float(t.get("porcentaje_comision") or 0) for t in tecnicos_bd}
     nombres_oficiales = {normalizar_nombre_tecnico(t["nombre"]): t["nombre"].strip() for t in tecnicos_bd if t.get("nombre")}
 
@@ -287,17 +248,10 @@ def ranking_anual(request: Request, anio: int | None = None):
 
     # Consultamos las órdenes terminadas del año trayendo los repuestos
     # (cliente admin: reparacion_detalles no tiene política RLS de SELECT)
-    ordenes = (
-        supabase.table("reparaciones")
-        .select("oficial, cobro, reparacion_detalles(cantidad, precio_unitario)")
-        .eq("taller_id", taller_id)
-        .eq("estado", "Terminado")
-        .gte("fecha_salida", inicio_ano)
-        .lte("fecha_salida", fin_ano)
-        .execute()
-    ).data
+    ordenes = repo_reparaciones.terminadas_para_comisiones(
+        taller_id, inicio_ano, fin_ano, "oficial, cobro, reparacion_detalles(cantidad, precio_unitario)")
 
-    tecnicos_bd = supabase.table("tecnicos").select("nombre, porcentaje_comision").eq("taller_id", taller_id).execute().data  # cliente admin: la tabla tecnicos no tiene politica RLS de SELECT
+    tecnicos_bd = repo_tecnicos.con_comision(taller_id)
     mapa_comisiones = {normalizar_nombre_tecnico(t["nombre"]): float(t.get("porcentaje_comision") or 0) for t in tecnicos_bd}
 
     # SOLO técnicos registrados. Los nombres se cruzan normalizados ("jordy" =
@@ -371,18 +325,12 @@ def reporte_liquidacion(request: Request, fecha_inicio: str, fecha_fin: str):
 
     # Consultar las órdenes terminadas dentro del rango de corte seleccionado
     # (cliente admin: reparacion_detalles no tiene política RLS de SELECT)
-    ordenes = (
-        supabase.table("reparaciones")
-        .select("vehiculo, cliente, modelo, oficial, trabajo_realizado, cobro, fecha_salida, reparacion_detalles(cantidad, precio_unitario)")
-        .eq("taller_id", taller_id)
-        .eq("estado", "Terminado")
-        .gte("fecha_salida", inicio_utc)
-        .lte("fecha_salida", fin_utc)
-        .execute()
-    ).data
+    ordenes = repo_reparaciones.terminadas_para_comisiones(
+        taller_id, inicio_utc, fin_utc,
+        "vehiculo, cliente, modelo, oficial, trabajo_realizado, cobro, fecha_salida, reparacion_detalles(cantidad, precio_unitario)")
 
     # Descargar los porcentajes actuales de comisión de los técnicos
-    tecnicos_bd = supabase.table("tecnicos").select("nombre, porcentaje_comision").eq("taller_id", taller_id).execute().data  # cliente admin: la tabla tecnicos no tiene politica RLS de SELECT
+    tecnicos_bd = repo_tecnicos.con_comision(taller_id)
     mapa_comisiones = {normalizar_nombre_tecnico(t["nombre"]): float(t.get("porcentaje_comision") or 0) for t in tecnicos_bd}
 
     # SOLO técnicos registrados (con su nombre oficial); los demás no se liquidan
@@ -446,31 +394,17 @@ def reporte_garantias(request: Request, desde: str | None = None, hasta: str | N
     inicio_utc, _ = limites_dia_ecuador(desde_d.isoformat())
     _, fin_utc = limites_dia_ecuador(hasta_d.isoformat())
 
-    tecnicos_bd = supabase.table("tecnicos").select("nombre").eq("taller_id", taller_id).execute().data or []
+    tecnicos_bd = repo_tecnicos.nombres(taller_id)
     nombres_oficiales = {normalizar_nombre_tecnico(t["nombre"]): t["nombre"].strip() for t in tecnicos_bd if t.get("nombre")}
     tecnico_de = lambda o: canonizar_tecnico(o.get("oficial"), nombres_oficiales) or "Sin técnico registrado"
 
     try:
         # Garantías ENTREGADAS en el período (trabajos terminados con garantía)
-        entregadas = (supabase.table("reparaciones")
-                      .select("id, oficial, trabajo_realizado, garantia_servicio")
-                      .eq("taller_id", taller_id).eq("estado", "Terminado").gt("garantia_dias", 0)
-                      .gte("fecha_salida", inicio_utc).lte("fecha_salida", fin_utc)
-                      .execute()).data or []
+        entregadas = repo_reparaciones.entregadas_con_garantia(taller_id, inicio_utc, fin_utc)
         # RECLAMOS atendidos en el período
-        reclamos = (supabase.table("reparaciones")
-                    .select("id, vehiculo, cliente, fecha_salida, detalle_cierre, garantia_orden_origen, garantia_causa, "
-                            "garantia_costo, reclamo_proveedor_estado, reclamo_proveedor_nombre, reclamo_proveedor_monto")
-                    .eq("taller_id", taller_id).not_.is_("garantia_orden_origen", "null")
-                    .gte("fecha_salida", inicio_utc).lte("fecha_salida", fin_utc)
-                    .order("fecha_salida", desc=True)
-                    .execute()).data or []
+        reclamos = repo_reparaciones.reclamos_de_garantia(taller_id, inicio_utc, fin_utc)
         # Reclamos a proveedores aún PENDIENTES (de cualquier fecha: no se deben olvidar)
-        pendientes_prov = (supabase.table("reparaciones")
-                           .select("id, vehiculo, cliente, fecha_salida, detalle_cierre, garantia_orden_origen, garantia_causa, "
-                                   "garantia_costo, reclamo_proveedor_estado, reclamo_proveedor_nombre, reclamo_proveedor_monto")
-                           .eq("taller_id", taller_id).eq("reclamo_proveedor_estado", "Pendiente")
-                           .execute()).data or []
+        pendientes_prov = repo_reparaciones.reclamos_pendientes_con_proveedor(taller_id)
     except APIError as e:
         if "garantia" in str(e) or "reclamo_proveedor" in str(e):
             raise HTTPException(status_code=500, detail="Falta ejecutar en Supabase las migraciones de garantías (2026-09-23e y 2026-09-23f).")
@@ -480,10 +414,7 @@ def reporte_garantias(request: Request, desde: str | None = None, hasta: str | N
     ids_origen = sorted({r["garantia_orden_origen"] for r in reclamos + pendientes_prov if r.get("garantia_orden_origen")}, key=str)
     origenes = {}
     if ids_origen:
-        filas = (supabase.table("reparaciones")
-                 .select("id, oficial, trabajo_realizado, garantia_servicio, fecha_salida, "
-                         "reparacion_detalles(cantidad, inventario(codigo, nombre, proveedor))")
-                 .eq("taller_id", taller_id).in_("id", ids_origen).execute()).data or []
+        filas = repo_reparaciones.origenes_de_reclamos(taller_id, ids_origen)
         origenes = {str(f["id"]): f for f in filas}
 
     def servicio_de(o):

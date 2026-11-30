@@ -5,9 +5,7 @@ Rutas del panel de administración global (solo superadministrador).
 from datetime import date, datetime, timedelta
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 
-from backend.core.config import supabase
-from backend.core.consultas import _paginar
-from backend.core.seguridad import obtener_superadmin
+from backend.servicios.acceso import obtener_superadmin
 from backend.core.tiempo import ZONA_ECUADOR, fecha_ecuador, hoy_ecuador_str, limites_dia_ecuador
 from backend.modelos.admin import (
     ActualizarTallerRequest,
@@ -17,7 +15,13 @@ from backend.modelos.admin import (
     PagoRequest,
     PlanRequest,
 )
-from backend.servicios.cola import ESTADOS_NO_REPROCESABLES, FILTROS_COLA
+from backend.repositorios import cola_mensajes as repo_cola
+from backend.repositorios import modulos as repo_modulos
+from backend.repositorios import pagos as repo_pagos
+from backend.repositorios import reparaciones as repo_reparaciones
+from backend.repositorios import talleres as repo_talleres
+from backend.repositorios import usuarios as repo_usuarios
+from backend.servicios.cola import ESTADOS_NO_REPROCESABLES
 from backend.servicios.estadisticas import MESES_CORTOS
 from backend.servicios.modulos import (
     MESES_POR_PERIODO,
@@ -63,28 +67,23 @@ def crear_taller(datos: NuevoTallerRequest, request: Request):
     try:
         if datos.plan_codigo not in {p["codigo"] for p in leer_planes()}:
             raise HTTPException(status_code=400, detail=f"El plan '{datos.plan_codigo}' no existe")
-        resultado_taller = supabase.table("talleres").insert(
-            {**fila_taller, "plan_codigo": datos.plan_codigo, "periodo_facturacion": periodo}).execute()
+        taller_creado = repo_talleres.crear(
+            {**fila_taller, "plan_codigo": datos.plan_codigo, "periodo_facturacion": periodo})
     except HTTPException:
         raise
     except Exception as e:
         if not es_error_migracion_planes(e):
             raise
         # Migración de planes aún no ejecutada: se crea como antes
-        resultado_taller = supabase.table("talleres").insert(fila_taller).execute()
+        taller_creado = repo_talleres.crear(fila_taller)
 
-    if not resultado_taller.data:
+    if not taller_creado:
         raise HTTPException(status_code=500, detail="No se pudo crear el registro del taller")
 
-    taller_id = resultado_taller.data[0]["id"]
+    taller_id = taller_creado[0]["id"]
 
     try:
-        supabase.auth.admin.create_user({
-            "email": datos.email_jefe,
-            "password": datos.password_jefe,
-            "email_confirm": True,
-            "app_metadata": {"taller_id": taller_id, "rol": "jefe"}
-        })
+        repo_usuarios.crear_usuario(datos.email_jefe, datos.password_jefe, taller_id, "jefe")
     except Exception as e:
         return {
             "status": "parcial",
@@ -98,12 +97,12 @@ def crear_taller(datos: NuevoTallerRequest, request: Request):
 @router.get("/admin/talleres")
 def listar_talleres(request: Request):
     obtener_superadmin(request)
-    data = supabase.table("talleres").select("*").order("id").execute().data
+    data = repo_talleres.listar_ordenados()
     try:
         # Todo en 3 consultas (no 3 por taller)
         planes = {p["codigo"]: p for p in leer_planes()}
         excepciones_por_taller: dict[str, list] = {}
-        for e in supabase.table("taller_modulos").select("*").execute().data or []:
+        for e in repo_modulos.listar_excepciones():
             excepciones_por_taller.setdefault(str(e["taller_id"]), []).append(e)
         hoy = hoy_ecuador_str()
         for t in data:
@@ -143,7 +142,7 @@ def actualizar_taller(taller_id: str, datos: ActualizarTallerRequest, request: R
             error_migracion_planes(e)
 
     try:
-        supabase.table("talleres").update(cambios).eq("id", taller_id).execute()
+        repo_talleres.actualizar(taller_id, cambios)
     except Exception as e:
         error_migracion_planes(e)
 
@@ -157,17 +156,12 @@ def actualizar_taller(taller_id: str, datos: ActualizarTallerRequest, request: R
 @router.post("/admin/talleres/{taller_id}/usuarios")
 def agregar_usuario_taller(taller_id: str, datos: NuevoUsuarioTallerRequest, request: Request):
     obtener_superadmin(request)
-    taller = supabase.table("talleres").select("id").eq("id", taller_id).execute().data
+    taller = repo_talleres.existe(taller_id)
     if not taller:
         raise HTTPException(status_code=404, detail="Ese taller no existe")
 
     try:
-        supabase.auth.admin.create_user({
-            "email": datos.email,
-            "password": datos.password,
-            "email_confirm": True,
-            "app_metadata": {"taller_id": taller_id, "rol": datos.rol}
-        })
+        repo_usuarios.crear_usuario(datos.email, datos.password, taller_id, datos.rol)
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"No se pudo crear el usuario: {e}")
 
@@ -179,7 +173,7 @@ def get_dashboard_metrics(request: Request):
     
     try:
         # 1. Consultar talleres
-        talleres = supabase.table("talleres").select("*").execute().data
+        talleres = repo_talleres.listar()
         
         total = len(talleres)
         activos_lista = [t for t in talleres if t.get("estado_pago") == "activo"]
@@ -204,7 +198,7 @@ def get_dashboard_metrics(request: Request):
         
         # 3. Consultar uso de sistema de hoy
         hoy_inicio, hoy_fin = limites_dia_ecuador() 
-        cola_hoy = supabase.table("cola_mensajes").select("id, estado").gte("fecha_hora", hoy_inicio).lte("fecha_hora", hoy_fin).execute().data
+        cola_hoy = repo_cola.del_dia(hoy_inicio, hoy_fin)
         ai_today = len(cola_hoy)
         errors = sum(1 for msj in cola_hoy if str(msj.get("estado")).startswith("Error"))
 
@@ -216,7 +210,7 @@ def get_dashboard_metrics(request: Request):
         limite_inactividad_str = limite_inactividad_obj.strftime("%Y-%m-%d 00:00:00")
 
         # Buscar talleres con actividad reciente
-        reparaciones_recientes = supabase.table("reparaciones").select("taller_id").gte("fecha_hora", limite_inactividad_str).execute().data
+        reparaciones_recientes = repo_reparaciones.talleres_con_ingresos_desde(limite_inactividad_str)
         talleres_con_actividad = set(r["taller_id"] for r in reparaciones_recientes)
 
         alertas = []
@@ -269,13 +263,13 @@ def obtener_ficha_360(taller_id: str, request: Request):
     
     try:
         # 1. Info básica
-        taller_res = supabase.table("talleres").select("*").eq("id", taller_id).execute().data
+        taller_res = repo_talleres.obtener(taller_id)
         if not taller_res:
             raise HTTPException(status_code=404, detail="Taller no encontrado")
         taller = taller_res[0]
         
         # 2. Métricas de uso cruzando la tabla 'reparaciones'
-        reparaciones = supabase.table("reparaciones").select("vehiculo, cliente, fecha_hora").eq("taller_id", taller_id).execute().data
+        reparaciones = repo_reparaciones.del_taller_para_panel(taller_id)
         
         total_reparaciones = len(reparaciones)
         # Usamos set() para contar cuántos vehículos y clientes únicos hay
@@ -291,7 +285,7 @@ def obtener_ficha_360(taller_id: str, request: Request):
                 
         # 3. Uso de IA (Mensajes) hoy
         hoy_inicio, hoy_fin = limites_dia_ecuador()
-        mensajes_hoy = supabase.table("cola_mensajes").select("id").eq("taller_id", taller_id).gte("fecha_hora", hoy_inicio).lte("fecha_hora", hoy_fin).execute().data
+        mensajes_hoy = repo_cola.del_taller_en_rango(taller_id, hoy_inicio, hoy_fin)
         ia_hoy = len(mensajes_hoy)
 
         return {
@@ -350,18 +344,18 @@ def admin_actualizar_plan(codigo: str, datos: PlanRequest, request: Request):
     if problema:
         raise HTTPException(status_code=400, detail=problema)
 
-    supabase.table("planes").update({
+    repo_modulos.actualizar_plan(codigo, {
         "nombre": datos.nombre.strip(),
         "precio_mensual": round(datos.precio_mensual, 2),
         "precio_trimestral": round(datos.precio_trimestral, 2),
         "precio_anual": round(datos.precio_anual, 2),
-    }).eq("codigo", codigo).execute()
+    })
 
     antes = set(actual["modulos"])
     if nuevos != antes:
-        supabase.table("plan_modulos").delete().eq("plan_codigo", codigo).execute()
+        repo_modulos.borrar_modulos_del_plan(codigo)
         if nuevos:
-            supabase.table("plan_modulos").insert([{"plan_codigo": codigo, "modulo": m} for m in sorted(nuevos)]).execute()
+            repo_modulos.agregar_modulos_al_plan([{"plan_codigo": codigo, "modulo": m} for m in sorted(nuevos)])
 
     detalle = []
     if nuevos - antes:
@@ -435,22 +429,22 @@ def admin_guardar_modulos_taller(taller_id: str, datos: ModulosTallerRequest, re
     # 2) Escribir solo lo que cambió y dejar constancia
     historial = []
     if plan_nuevo != actual["taller"]["plan_codigo"]:
-        supabase.table("talleres").update({"plan_codigo": plan_nuevo}).eq("id", taller_id).execute()
+        repo_talleres.actualizar(taller_id, {"plan_codigo": plan_nuevo})
         historial.append({"taller_id": taller_id, "accion": "cambio_plan",
                           "detalle": f"{planes[actual['taller']['plan_codigo']]['nombre'] if actual['taller']['plan_codigo'] in planes else actual['taller']['plan_codigo']} -> {planes[plan_nuevo]['nombre']}"})
     for k, f in nuevas.items():
         previa = excepciones.get(k)
         if f is None:
             if previa:
-                supabase.table("taller_modulos").delete().eq("taller_id", taller_id).eq("modulo", k).execute()
+                repo_modulos.borrar_excepcion(taller_id, k)
                 historial.append({"taller_id": taller_id, "modulo": k, "accion": "segun_plan",
                                   "detalle": "Se quitó la excepción: manda el plan"})
             continue
         if previa and (previa["estado"] == "activado") == f["habilitado"] and previa["hasta"] == f["hasta"] \
                 and (previa["nota"] or None) == f["nota"]:
             continue   # sin cambios
-        supabase.table("taller_modulos").delete().eq("taller_id", taller_id).eq("modulo", k).execute()
-        supabase.table("taller_modulos").insert(f).execute()
+        repo_modulos.borrar_excepcion(taller_id, k)
+        repo_modulos.agregar_excepcion(f)
         partes = [f"hasta {f['hasta']}" if f["hasta"] else "sin fecha de fin"]
         if f["nota"]:
             partes.append(f["nota"])
@@ -465,7 +459,7 @@ def admin_guardar_modulos_taller(taller_id: str, datos: ModulosTallerRequest, re
 def registrar_pago_taller(taller_id: str, datos: PagoRequest, request: Request):
     """Registra un cobro y renueva el taller: queda activo hasta 'cubre_hasta'."""
     obtener_superadmin(request)
-    filas = supabase.table("talleres").select("*").eq("id", taller_id).execute().data
+    filas = repo_talleres.obtener(taller_id)
     if not filas:
         raise HTTPException(status_code=404, detail="Ese taller no existe")
     taller = filas[0]
@@ -491,7 +485,7 @@ def registrar_pago_taller(taller_id: str, datos: PagoRequest, request: Request):
         "admin_email": getattr(request.state, "admin_email", None),
     }
     try:
-        guardado = supabase.table("pagos").insert(pago).execute().data
+        guardado = repo_pagos.registrar(pago)
     except Exception as e:
         if falta_tabla_pagos(e):
             raise HTTPException(status_code=500, detail=f"Falta ejecutar en Supabase la migración {MIGRACION_PAGOS}.")
@@ -500,11 +494,11 @@ def registrar_pago_taller(taller_id: str, datos: PagoRequest, request: Request):
     # Renovación: activo hasta la nueva fecha y con el periodo que pagó
     cambios = {"estado_pago": "activo", "fecha_vencimiento": cubre_hasta.isoformat(), "plan": datos.periodo}
     try:
-        supabase.table("talleres").update({**cambios, "periodo_facturacion": datos.periodo}).eq("id", taller_id).execute()
+        repo_talleres.actualizar(taller_id, {**cambios, "periodo_facturacion": datos.periodo})
     except Exception as e:
         if not es_error_migracion_planes(e):
             raise
-        supabase.table("talleres").update(cambios).eq("id", taller_id).execute()
+        repo_talleres.actualizar(taller_id, cambios)
 
     return {"status": "éxito", "pago": guardado[0] if guardado else pago,
             "mensaje": f"Pago de ${datos.monto:,.2f} registrado. {taller.get('nombre')} queda activo hasta el {cubre_hasta.isoformat()}."}
@@ -515,8 +509,7 @@ def listar_pagos_taller(taller_id: str, request: Request):
     """Historial de pagos de un taller (el más reciente primero)."""
     obtener_superadmin(request)
     try:
-        pagos = supabase.table("pagos").select("*").eq("taller_id", taller_id) \
-            .order("fecha_pago", desc=True).order("id", desc=True).execute().data or []
+        pagos = repo_pagos.del_taller(taller_id)
     except Exception as e:
         if falta_tabla_pagos(e):
             return {"pagos": [], "total": 0, "falta_migracion": MIGRACION_PAGOS}
@@ -530,7 +523,7 @@ def resumen_admin(request: Request, meses: int = 6):
     meses = 6 o 12 (0 = desde el primer pago)."""
     obtener_superadmin(request)
     hoy = datetime.now(ZONA_ECUADOR).date()
-    talleres = supabase.table("talleres").select("*").execute().data or []
+    talleres = repo_talleres.listar() or []
     try:
         planes = {p["codigo"]: p for p in leer_planes()}
     except Exception:
@@ -540,7 +533,7 @@ def resumen_admin(request: Request, meses: int = 6):
     # ---- Pagos ----
     pagos, falta_migracion = [], None
     try:
-        pagos = _paginar(lambda: supabase.table("pagos").select("taller_id, monto, fecha_pago, plan_codigo").order("id"))
+        pagos = repo_pagos.todos_resumidos()
     except Exception as e:
         if not falta_tabla_pagos(e):
             raise HTTPException(status_code=500, detail=str(e))
@@ -609,7 +602,7 @@ def resumen_admin(request: Request, meses: int = 6):
     desde_utc = limites_dia_ecuador(desde.isoformat())[0]
     uso: dict[str, list[int]] = {str(t["id"]): [0] * SEMANAS_USO for t in talleres}
     ultima: dict[str, str] = {}
-    for r in _paginar(lambda: supabase.table("reparaciones").select("taller_id, fecha_hora").gte("fecha_hora", desde_utc).order("id")):
+    for r in repo_reparaciones.ingresos_de_todos_desde(desde_utc):
         f = fecha_ecuador(r.get("fecha_hora"))
         tid = str(r.get("taller_id"))
         if not f or tid not in uso:
@@ -657,25 +650,22 @@ def obtener_cola_ia(request: Request, limite: int = 50, filtro: str = "todos"):
     obtener_superadmin(request)
     limite = min(max(limite, 1), 200)
     try:
-        consulta = supabase.table("cola_mensajes").select("id, texto, estado, fecha_hora, taller_id, talleres(nombre)")
-        if filtro in FILTROS_COLA:
-            consulta = FILTROS_COLA[filtro](consulta)
-        res = consulta.order("id", desc=True).limit(limite).execute()
+        mensajes = repo_cola.listar_para_panel(filtro, limite)
 
         conteos = {}
-        for clave, aplicar in FILTROS_COLA.items():
+        for clave in repo_cola.FILTROS_COLA:
             try:
-                conteos[clave] = aplicar(supabase.table("cola_mensajes").select("id", count="exact")).limit(1).execute().count or 0
+                conteos[clave] = repo_cola.contar_por_filtro(clave)
             except Exception:
                 conteos[clave] = None   # el filtro sigue funcionando aunque falle el conteo
-        return {"mensajes": res.data, "conteos": conteos, "filtro": filtro if filtro in FILTROS_COLA else "todos"}
+        return {"mensajes": mensajes, "conteos": conteos, "filtro": filtro if filtro in repo_cola.FILTROS_COLA else "todos"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error al leer la cola: {str(e)}")
 
 @router.post("/admin/cola/{mensaje_id}/reprocesar")
 def reprocesar_mensaje(mensaje_id: str, background_tasks: BackgroundTasks, request: Request):
     obtener_superadmin(request)
-    fila = supabase.table("cola_mensajes").select("id, estado").eq("id", mensaje_id).limit(1).execute().data
+    fila = repo_cola.obtener_estado(mensaje_id)
     if not fila:
         raise HTTPException(status_code=404, detail="Ese mensaje ya no existe en la cola")
     estado = fila[0].get("estado") or ""
@@ -683,7 +673,7 @@ def reprocesar_mensaje(mensaje_id: str, background_tasks: BackgroundTasks, reque
         raise HTTPException(status_code=409, detail=f"Este mensaje está \"{estado}\": no se reprocesa para no duplicar el registro.")
     try:
         # 1. Regresamos el estado a "Pendiente"
-        supabase.table("cola_mensajes").update({"estado": "Pendiente"}).eq("id", mensaje_id).execute()
+        repo_cola.actualizar(mensaje_id, {"estado": "Pendiente"})
 
         # 2. ¡Despertamos al trabajador silencioso inmediatamente!
         background_tasks.add_task(trabajador_silencioso)

@@ -6,8 +6,6 @@ import re
 from datetime import datetime
 from fastapi import APIRouter, HTTPException, Request
 
-from backend.core.config import supabase
-from backend.core.consultas import _paginar
 from backend.core.normalizacion import (
     _primero,
     _sin_tildes,
@@ -15,8 +13,9 @@ from backend.core.normalizacion import (
     normalizar_placa,
     normalizar_telefono_ec,
 )
-from backend.core.seguridad import obtener_cliente_seguro
+from backend.servicios.acceso import obtener_cliente_seguro
 from backend.core.tiempo import ZONA_ECUADOR, _iso, fecha_ecuador
+from backend.repositorios import reparaciones as repo_reparaciones
 from backend.servicios.ordenes import (
     ESTADO_CERRADO_SIN_COBRO,
     MOTIVOS_CIERRE_SIN_COBRO,
@@ -24,7 +23,6 @@ from backend.servicios.ordenes import (
     trabajos_de_orden,
 )
 from backend.servicios.vehiculos import (
-    COLUMNAS_BUSQUEDA,
     MAX_ORDENES_FICHA,
     MAX_VEHICULOS_RESUMEN,
     _texto_busqueda,
@@ -49,9 +47,7 @@ def buscar_vehiculos(request: Request, q: str = ""):
 
     filas = []
     for campo, valor in consultas:
-        filas += (supabase.table("reparaciones").select(COLUMNAS_BUSQUEDA)
-                  .eq("taller_id", taller_id).ilike(campo, f"%{valor}%")
-                  .order("id", desc=True).limit(200).execute().data or [])
+        filas += repo_reparaciones.buscar_por_campo(taller_id, campo, valor, 200)
 
     # Una fila por placa, con los datos de su visita más reciente
     por_placa: dict[str, dict] = {}
@@ -77,8 +73,7 @@ def resumen_vehiculos(request: Request):
     """Cifras de la vista (vehículos registrados, en el taller ahora, garantías
     activas y visitas del mes) y los vehículos con su visita más reciente."""
     _, taller_id = obtener_cliente_seguro(request)
-    filas = _paginar(lambda: supabase.table("reparaciones").select(COLUMNAS_BUSQUEDA)
-                     .eq("taller_id", taller_id).order("id", desc=True))
+    filas = repo_reparaciones.todas_para_busqueda(taller_id)
 
     hoy = datetime.now(ZONA_ECUADOR).date()
     inicio_mes = hoy.replace(day=1)
@@ -102,9 +97,7 @@ def resumen_vehiculos(request: Request):
 
     # Garantías activas: trabajos terminados cuya garantía aún no vence por fecha
     try:
-        garantias = (supabase.table("reparaciones").select("id", count="exact")
-                     .eq("taller_id", taller_id).eq("estado", "Terminado")
-                     .gte("garantia_vence", hoy.isoformat()).limit(1).execute()).count or 0
+        garantias = repo_reparaciones.contar_garantias_vigentes(taller_id, hoy.isoformat())
     except Exception as e:
         print(f"Resumen de vehículos sin garantías (¿faltan migraciones?): {e}")
         garantias = None
@@ -129,10 +122,7 @@ def ficha_vehiculo(placa: str, request: Request):
 
     # Cliente admin: el JOIN a reparacion_detalles/inventario no tiene política
     # RLS de SELECT. Sigue aislado por .eq("taller_id", ...).
-    ordenes = _paginar(lambda: supabase.table("reparaciones")
-                       .select("*, reparacion_detalles(*, inventario(codigo, nombre))")
-                       .eq("taller_id", taller_id).eq("vehiculo", placa)
-                       .order("id", desc=True), maximo=MAX_ORDENES_FICHA)
+    ordenes = repo_reparaciones.ficha_de_placa(taller_id, placa, maximo=MAX_ORDENES_FICHA)
     if not ordenes:
         raise HTTPException(status_code=404, detail=f"No hay registros de la placa {placa} en este taller.")
     ordenes.sort(key=lambda o: (str(o.get("fecha_hora") or ""), str(o.get("id"))), reverse=True)

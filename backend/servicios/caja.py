@@ -5,8 +5,6 @@
 import re
 from datetime import date, datetime, timedelta
 
-from backend.core.config import supabase
-from backend.core.consultas import _paginar
 from backend.core.normalizacion import _sin_tildes, normalizar_metodo_pago
 from backend.core.tiempo import (
     ZONA_ECUADOR,
@@ -16,6 +14,7 @@ from backend.core.tiempo import (
     hora_ecuador,
     limites_dia_ecuador,
 )
+from backend.repositorios import reparaciones as repo_reparaciones
 from backend.servicios.ordenes import ESTADO_CERRADO_SIN_COBRO, texto_trabajos, trabajos_de_orden
 
 MAX_ORDENES_DIA = 2000   # tope de seguridad; un taller cierra 10-20 por día
@@ -108,13 +107,8 @@ def ordenes_cerradas_del_dia(taller_id, fecha: str) -> dict:
     inicio_utc, fin_utc = limites_dia_ecuador(fecha)
     # Cliente admin: el JOIN a reparacion_detalles/inventario no tiene política RLS
     # de SELECT. El aislamiento entre talleres lo da .eq("taller_id", ...).
-    filas = _paginar(lambda: supabase.table("reparaciones")
-                     .select("*, reparacion_detalles(*, inventario(codigo, nombre))")
-                     .eq("taller_id", taller_id)
-                     .in_("estado", ["Terminado", ESTADO_CERRADO_SIN_COBRO])
-                     .gte("fecha_salida", inicio_utc)
-                     .lte("fecha_salida", fin_utc)
-                     .order("fecha_salida"), maximo=MAX_ORDENES_DIA)
+    filas = repo_reparaciones.cerradas_del_dia(taller_id, ["Terminado", ESTADO_CERRADO_SIN_COBRO],
+                                               inicio_utc, fin_utc, maximo=MAX_ORDENES_DIA)
     filas.sort(key=lambda o: str(o.get("fecha_salida") or ""))   # de la mañana a la noche
 
     ordenes, total_cobrado, con_cobro = [], 0.0, 0

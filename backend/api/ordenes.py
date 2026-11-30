@@ -6,11 +6,11 @@ reclamos al proveedor.
 from fastapi import APIRouter, HTTPException, Request
 from postgrest.exceptions import APIError
 
-from backend.core.config import supabase
 from backend.core.normalizacion import _sin_tildes, normalizar_kilometraje
-from backend.core.seguridad import obtener_cliente_seguro
+from backend.servicios.acceso import obtener_cliente_seguro
 from backend.core.tiempo import ahora_utc_str, limites_dia_ecuador
 from backend.modelos.ordenes import ActualizacionReclamoProveedor, CierreSinCobro
+from backend.repositorios import reparaciones as repo_reparaciones
 from backend.servicios.cotizaciones import resumen_cotizaciones_de_ordenes
 from backend.servicios.garantias import CAUSAS_GARANTIA, _evaluar_garantia, buscar_garantias_lote
 from backend.servicios.materiales import devolver_materiales_de_cierre
@@ -42,8 +42,7 @@ def cerrar_orden_sin_cobro(reparacion_id: str, datos: CierreSinCobro, request: R
         raise HTTPException(status_code=400, detail="Para este motivo es obligatorio escribir el detalle.")
 
     # La orden debe ser de ESTE taller y seguir abierta (cliente admin + filtro taller_id)
-    orden = (supabase.table("reparaciones").select("id, vehiculo, estado")
-             .eq("id", reparacion_id).eq("taller_id", taller_id).limit(1).execute()).data
+    orden = repo_reparaciones.obtener(taller_id, reparacion_id, "id, vehiculo, estado")
     if not orden:
         raise HTTPException(status_code=404, detail="No se encontró la orden en este taller.")
     if orden[0].get("estado") != "Pendiente":
@@ -56,8 +55,7 @@ def cerrar_orden_sin_cobro(reparacion_id: str, datos: CierreSinCobro, request: R
             raise HTTPException(status_code=400, detail="Selecciona la orden original que cubre esta garantía.")
         if datos.causa not in CAUSAS_GARANTIA:
             raise HTTPException(status_code=400, detail="Selecciona la causa de la falla.")
-        origen = (supabase.table("reparaciones").select("id, vehiculo, estado")
-                  .eq("id", datos.orden_origen_id).eq("taller_id", taller_id).limit(1).execute()).data
+        origen = repo_reparaciones.obtener(taller_id, datos.orden_origen_id, "id, vehiculo, estado")
         if (not origen or origen[0].get("estado") != "Terminado"
                 or origen[0].get("vehiculo") != orden[0].get("vehiculo")
                 or str(origen[0].get("id")) == str(orden[0].get("id"))):
@@ -73,19 +71,15 @@ def cerrar_orden_sin_cobro(reparacion_id: str, datos: CierreSinCobro, request: R
             datos_reclamo["reclamo_proveedor_nombre"] = datos.proveedor.strip()[:120] or "Proveedor no indicado"
 
     try:
-        actualizada = (
-            supabase.table("reparaciones").update({
-                "estado": ESTADO_CERRADO_SIN_COBRO,
-                "motivo_cierre": MOTIVOS_CIERRE_SIN_COBRO[datos.motivo],
-                "detalle_cierre": detalle,
-                "cobro": 0,
-                "fecha_salida": ahora_utc_str(),
-                **datos_reclamo,
-            })
-            .eq("id", reparacion_id).eq("taller_id", taller_id)
-            .eq("estado", "Pendiente")          # evita cerrar dos veces si hay dos clics a la vez
-            .execute()
-        ).data
+        # Solo si sigue "Pendiente": evita cerrar dos veces si hay dos clics a la vez
+        actualizada = repo_reparaciones.actualizar_si_estado(taller_id, reparacion_id, "Pendiente", {
+            "estado": ESTADO_CERRADO_SIN_COBRO,
+            "motivo_cierre": MOTIVOS_CIERRE_SIN_COBRO[datos.motivo],
+            "detalle_cierre": detalle,
+            "cobro": 0,
+            "fecha_salida": ahora_utc_str(),
+            **datos_reclamo,
+        })
     except APIError as e:
         if "motivo_cierre" in str(e) or "detalle_cierre" in str(e) or "estado_check" in str(e):
             raise HTTPException(status_code=500, detail="Falta ejecutar en Supabase la migración sql/2026-09-23d_cierre_sin_cobro.sql.")
@@ -112,8 +106,7 @@ def reabrir_orden(reparacion_id: str, request: Request):
     - Se borra lo demás del cierre: cobro, pago, garantía entregada, motivo de
       cierre y el reclamo de garantía."""
     _, taller_id = obtener_cliente_seguro(request)
-    orden = (supabase.table("reparaciones").select("*")
-             .eq("id", reparacion_id).eq("taller_id", taller_id).limit(1).execute()).data
+    orden = repo_reparaciones.obtener(taller_id, reparacion_id)
     if not orden:
         raise HTTPException(status_code=404, detail="No se encontró la orden en este taller.")
     o = orden[0]
@@ -124,9 +117,7 @@ def reabrir_orden(reparacion_id: str, request: Request):
     if not (hoy_inicio <= salida <= hoy_fin):
         raise HTTPException(status_code=409, detail="Solo se pueden reabrir órdenes cerradas hoy.")
     # No puede haber dos órdenes abiertas del mismo vehículo
-    abierta = (supabase.table("reparaciones").select("id")
-               .eq("taller_id", taller_id).eq("vehiculo", o.get("vehiculo")).eq("estado", "Pendiente")
-               .limit(1).execute()).data
+    abierta = repo_reparaciones.abierta_de_placa(taller_id, o.get("vehiculo"))
     if abierta and o.get("vehiculo") not in ("", "S/C"):
         raise HTTPException(status_code=409, detail=f"El vehículo ya tiene otra orden abierta (N° {abierta[0]['id']}).")
 
@@ -147,11 +138,9 @@ def reabrir_orden(reparacion_id: str, request: Request):
         "motivo_antes_cierre": None,
     }
     try:
-        res = (supabase.table("reparaciones").update({**cambios, **opcionales})
-               .eq("id", reparacion_id).eq("taller_id", taller_id).eq("estado", o["estado"]).execute()).data
+        res = repo_reparaciones.actualizar_si_estado(taller_id, reparacion_id, o["estado"], {**cambios, **opcionales})
     except APIError:
-        res = (supabase.table("reparaciones").update(cambios)
-               .eq("id", reparacion_id).eq("taller_id", taller_id).eq("estado", o["estado"]).execute()).data
+        res = repo_reparaciones.actualizar_si_estado(taller_id, reparacion_id, o["estado"], cambios)
     if not res:
         raise HTTPException(status_code=409, detail="La orden cambió mientras se reabría. Actualiza la página.")
     # Después de reabrir (si falla, la orden ya está abierta: se avisa en el log)
@@ -168,14 +157,10 @@ def ordenes_previas_vehiculo(reparacion_id: str, request: Request):
     """Trabajos terminados anteriores del mismo vehículo (para elegir cuál cubre
     la garantía). Incluye el estado de su garantía y los repuestos con proveedor."""
     _, taller_id = obtener_cliente_seguro(request)
-    actual = (supabase.table("reparaciones").select("id, vehiculo, kilometraje")
-              .eq("id", reparacion_id).eq("taller_id", taller_id).limit(1).execute()).data
+    actual = repo_reparaciones.obtener(taller_id, reparacion_id, "id, vehiculo, kilometraje")
     if not actual:
         raise HTTPException(status_code=404, detail="No se encontró la orden en este taller.")
-    previas = (supabase.table("reparaciones")
-               .select("*, reparacion_detalles(cantidad, precio_unitario, inventario(codigo, nombre, proveedor))")
-               .eq("taller_id", taller_id).eq("vehiculo", actual[0]["vehiculo"]).eq("estado", "Terminado")
-               .order("fecha_salida", desc=True).limit(10).execute()).data or []
+    previas = repo_reparaciones.terminadas_previas_de_placa(taller_id, actual[0]["vehiculo"], 10)
     km_actual = normalizar_kilometraje(actual[0].get("kilometraje"))
     resultado = []
     for o in previas:
@@ -200,12 +185,10 @@ def ordenes_previas_vehiculo(reparacion_id: str, request: Request):
 def actualizar_reclamo_proveedor(reparacion_id: str, datos: ActualizacionReclamoProveedor, request: Request):
     _, taller_id = obtener_cliente_seguro(request)
     exigir_modulo(taller_id, "control_garantias")
-    res = (supabase.table("reparaciones")
-           .update({"reclamo_proveedor_estado": datos.estado,
-                    "reclamo_proveedor_monto": round(datos.monto, 2) if datos.estado == "Aprobado" else 0})
-           .eq("id", reparacion_id).eq("taller_id", taller_id)
-           .not_.is_("reclamo_proveedor_estado", "null")
-           .execute()).data
+    res = repo_reparaciones.actualizar_reclamo_proveedor(taller_id, reparacion_id, {
+        "reclamo_proveedor_estado": datos.estado,
+        "reclamo_proveedor_monto": round(datos.monto, 2) if datos.estado == "Aprobado" else 0,
+    })
     if not res:
         raise HTTPException(status_code=404, detail="No se encontró el reclamo en este taller.")
     return {"status": "ok"}
@@ -216,38 +199,17 @@ def listar_pendientes(request: Request):
     cliente_seguro, taller_id = obtener_cliente_seguro(request)
     hoy_inicio, hoy_fin = limites_dia_ecuador()
 
-    pendientes = (
-        # Cliente admin: el JOIN a reparacion_detalles/inventario no tiene política RLS de SELECT
-        supabase.table("reparaciones")
-        .select("*, reparacion_detalles(*, inventario(codigo, nombre))")
-        .eq("taller_id", taller_id)
-        .eq("estado", "Pendiente")
-        .execute()
-    ).data
+    pendientes = repo_reparaciones.pendientes_con_detalles(taller_id)
 
-    terminados_hoy = (
-        supabase.table("reparaciones")
-        .select("*, reparacion_detalles(*, inventario(codigo, nombre))")
-        .eq("taller_id", taller_id)
-        .eq("estado", "Terminado")
-        .gte("fecha_salida", hoy_inicio)
-        .lte("fecha_salida", hoy_fin)
-        .execute()
-    ).data
+    terminados_hoy = repo_reparaciones.terminadas_con_detalles(taller_id, hoy_inicio, hoy_fin)
 
     # Cerrados sin cobro hoy (se muestran en la pestaña "Terminados hoy").
     # Consulta aparte: si la migración aún no se ejecutó, simplemente no hay.
     try:
-        sin_cobro_hoy = (
-            supabase.table("reparaciones")
-            .select("id, vehiculo, cliente, modelo, color, anio, cilindraje, telefono, motivo, oficial, "
-                    "estado, fecha_hora, fecha_salida, motivo_cierre, detalle_cierre")
-            .eq("taller_id", taller_id)
-            .eq("estado", ESTADO_CERRADO_SIN_COBRO)
-            .gte("fecha_salida", hoy_inicio)
-            .lte("fecha_salida", hoy_fin)
-            .execute()
-        ).data or []
+        sin_cobro_hoy = repo_reparaciones.cerradas_sin_cobro(
+            taller_id, ESTADO_CERRADO_SIN_COBRO, hoy_inicio, hoy_fin,
+            "id, vehiculo, cliente, modelo, color, anio, cilindraje, telefono, motivo, oficial, "
+            "estado, fecha_hora, fecha_salida, motivo_cierre, detalle_cierre")
     except Exception:
         sin_cobro_hoy = []
 

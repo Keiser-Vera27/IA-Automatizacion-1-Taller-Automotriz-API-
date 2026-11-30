@@ -7,6 +7,8 @@ import json
 
 from backend.core.normalizacion import normalizar_placa
 from backend.ia.proveedores import elegir_herramienta_con_respaldo, hay_respaldo, redactar_con_respaldo
+from backend.repositorios import analitica as repo_analitica
+from backend.repositorios import reparaciones as repo_reparaciones
 
 # ==============================================================================
 # GERENTE ANALÍTICO 
@@ -96,20 +98,12 @@ HERRAMIENTAS_REPORTES = [
 def ejecutar_funcion_reporte(cliente_seguro, nombre_funcion: str, args: dict) -> dict:
     if nombre_funcion == "historial_vehiculo":
         placa = normalizar_placa(args.get("placa", ""))
-        data = (
-            cliente_seguro.table("reparaciones")
-            .select("*")
-            .eq("taller_id", args.get("_taller_id"))
-            .ilike("vehiculo", f"%{placa}%")
-            .order("fecha_hora", desc=True)
-            .limit(10)
-            .execute()
-        ).data
+        data = repo_reparaciones.historial_de_placa(cliente_seguro, args.get("_taller_id"), placa, 10)
         return {"resultados": data}
 
     if nombre_funcion == "cliente_top_visitas":
         anio = args.get("anio")
-        data = cliente_seguro.rpc("cliente_top_visitas", {"p_taller_id": args.get("_taller_id"), "p_anio": anio}).execute().data
+        data = repo_analitica.cliente_top_visitas(cliente_seguro, args.get("_taller_id"), anio)
         return {"resultado": data[0] if data else None}
 
     if nombre_funcion == "cliente_top_gasto":
@@ -118,14 +112,14 @@ def ejecutar_funcion_reporte(cliente_seguro, nombre_funcion: str, args: dict) ->
             params["p_fecha_inicio"] = args["fecha_inicio"]
         if args.get("fecha_fin"):
             params["p_fecha_fin"] = args["fecha_fin"]
-        data = cliente_seguro.rpc("cliente_top_gasto", params).execute().data
+        data = repo_analitica.cliente_top_gasto(cliente_seguro, params)
         return {"resultado": data[0] if data else None}
 
     if nombre_funcion == "rendimiento_tecnico":
         params = {"p_taller_id": args.get("_taller_id"), "p_mes": args.get("mes"), "p_anio": args.get("anio")}
         if args.get("tecnico"):
             params["p_tecnico"] = args["tecnico"]
-        data = cliente_seguro.rpc("rendimiento_tecnico", params).execute().data
+        data = repo_analitica.rendimiento_tecnico(cliente_seguro, params)
         return {"resultados": data}
 
     if nombre_funcion == "info_repuesto":
@@ -135,10 +129,7 @@ def ejecutar_funcion_reporte(cliente_seguro, nombre_funcion: str, args: dict) ->
         # ("sensor CKP Sail 1.4 2013" en vez de "CKP001"). El campo "aplicacion"
         # es el que guarda la compatibilidad de vehículo — nunca lo infiere la IA.
         taller_id = args.get("_taller_id")
-        data = cliente_seguro.rpc(
-            "buscar_repuestos_flexible",
-            {"p_taller_id": taller_id, "p_termino": termino, "p_limite": 15},
-        ).execute().data
+        data = repo_analitica.buscar_repuestos(cliente_seguro, taller_id, termino, 15)
         return {"resultados": data}
 
     return {"error": f"Función '{nombre_funcion}' no reconocida"}

@@ -7,12 +7,16 @@ import re
 from datetime import datetime
 from fastapi import HTTPException, Request
 
-from backend.core.config import URL_PUBLICA, supabase
+from backend.core.config import URL_PUBLICA
 from backend.core.normalizacion import _num, _sin_tildes
 from backend.core.tiempo import ZONA_ECUADOR, ahora_utc_str
+from backend.repositorios import cotizaciones as repo_cotizaciones
+from backend.repositorios import inventario as repo_inventario
+from backend.repositorios import reparaciones as repo_reparaciones
+from backend.repositorios import talleres as repo_talleres
 from backend.servicios.materiales import materiales_segun_modulos, registrar_materiales_en_orden
 from backend.servicios.modulos import modulo_activo
-from backend.servicios.ordenes import guardar_reparacion, texto_trabajos, trabajos_de_orden
+from backend.servicios.ordenes import texto_trabajos, trabajos_de_orden
 
 # ==============================================================================
 # COTIZACIONES CON APROBACIÓN DEL CLIENTE
@@ -79,7 +83,7 @@ def mensaje_cotizacion(nombre_taller: str, orden: dict, cot: dict, link: str) ->
 
 
 def _nombre_taller(taller_id) -> str:
-    fila = supabase.table("talleres").select("nombre").eq("id", taller_id).limit(1).execute().data or []
+    fila = repo_talleres.nombre(taller_id)
     return (fila[0].get("nombre") if fila else None) or "su taller"
 
 
@@ -96,12 +100,9 @@ def resumen_cotizaciones_de_ordenes(taller_id, ids_ordenes: list) -> dict[str, d
     if not ids_ordenes:
         return {}
     try:
-        cots = (supabase.table("cotizaciones").select("id, reparacion_id, estado, vence, total, total_aprobado, token")
-                .eq("taller_id", taller_id).in_("reparacion_id", ids_ordenes).order("id", desc=True)
-                .execute().data or [])
+        cots = repo_cotizaciones.resumen_de_ordenes(taller_id, ids_ordenes)
         ids = [c["id"] for c in cots if c.get("estado") != "anulada"]
-        items = (supabase.table("cotizacion_items").select("cotizacion_id, decision")
-                 .in_("cotizacion_id", ids).eq("taller_id", taller_id).execute().data or []) if ids else []
+        items = repo_cotizaciones.items_de(taller_id, ids, "cotizacion_id, decision") if ids else []
     except Exception:
         return {}   # migración aún no ejecutada
     hoy = datetime.now(ZONA_ECUADOR).date().isoformat()
@@ -124,20 +125,18 @@ def _cotizacion_por_token(token: str) -> tuple[dict, list[dict]]:
     if not PATRON_TOKEN.fullmatch(token or ""):
         raise HTTPException(status_code=404, detail="Esta cotización no existe.")
     try:
-        cot = (supabase.table("cotizaciones").select("*").eq("token", token).limit(1).execute().data or [None])[0]
+        cot = repo_cotizaciones.por_token(token)
     except Exception as e:
         _error_cotizaciones(e)
     if not cot or cot.get("estado") == "anulada":
         raise HTTPException(status_code=404, detail="Esta cotización no existe o el taller la anuló.")
-    items = (supabase.table("cotizacion_items").select("*").eq("cotizacion_id", cot["id"])
-             .eq("taller_id", cot["taller_id"]).execute().data or [])
+    items = repo_cotizaciones.items_de_una(cot["taller_id"], cot["id"])
     return cot, items
 
 
 def vista_publica(cot: dict, items: list[dict]) -> dict:
     """Lo que ve el cliente: sin teléfonos, cédulas ni datos internos."""
-    orden = (supabase.table("reparaciones").select("modelo, vehiculo").eq("id", cot["reparacion_id"])
-             .eq("taller_id", cot["taller_id"]).limit(1).execute().data or [{}])[0]
+    orden = (repo_reparaciones.obtener(cot["taller_id"], cot["reparacion_id"], "modelo, vehiculo") or [{}])[0]
     r = resumen_cotizacion(cot, items)
     r.pop("aplicada_a_orden", None)
     return {**r, "taller": _nombre_taller(cot["taller_id"]), "vehiculo": cot.get("vehiculo") or orden.get("vehiculo"),
@@ -148,8 +147,7 @@ def aplicar_cotizacion_a_orden(cot: dict, aprobados: list[dict]) -> bool:
     """Agrega lo aprobado a la orden (si sigue abierta): trabajos con su precio,
     kits de los servicios y repuestos cotizados (ya cobrados en su línea)."""
     taller_id = cot["taller_id"]
-    orden = (supabase.table("reparaciones").select("*").eq("id", cot["reparacion_id"])
-             .eq("taller_id", taller_id).limit(1).execute().data or [None])[0]
+    orden = (repo_reparaciones.obtener(taller_id, cot["reparacion_id"]) or [None])[0]
     if not orden or orden.get("estado") != "Pendiente":
         return False   # la orden ya se cerró: queda la constancia en la cotización
 
@@ -179,7 +177,7 @@ def aplicar_cotizacion_a_orden(cot: dict, aprobados: list[dict]) -> bool:
         if linea.get("servicio_id"):
             lineas_servicio.append({"descripcion": it["descripcion"], "servicio_id": linea["servicio_id"]})
 
-    guardar_reparacion("update", {"trabajos": lista, "trabajo_realizado": texto_trabajos(lista)}, orden["id"])
+    repo_reparaciones.guardar("update", {"trabajos": lista, "trabajo_realizado": texto_trabajos(lista)}, orden["id"])
 
     # Materiales: kits de los servicios aprobados + repuestos cotizados
     materiales = materiales_segun_modulos(taller_id, lineas_servicio, orden.get("modelo") or "",
@@ -187,8 +185,7 @@ def aplicar_cotizacion_a_orden(cot: dict, aprobados: list[dict]) -> bool:
     if modulo_activo(taller_id, "inventario"):
         for it in aprobados:
             if it["tipo"] == "repuesto" and it.get("inventario_id"):
-                inv = (supabase.table("inventario").select("id, codigo, costo").eq("id", it["inventario_id"])
-                       .eq("taller_id", taller_id).limit(1).execute().data or [None])[0]
+                inv = repo_inventario.obtener(taller_id, it["inventario_id"], "id, codigo, costo")
                 if inv:
                     # Su precio ya va en la línea de la cotización: se registra a costo
                     # e "incluido" para no cobrarlo dos veces ni contarlo en la comisión

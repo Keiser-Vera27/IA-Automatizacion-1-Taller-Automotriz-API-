@@ -4,9 +4,9 @@ cierre, lista de trabajos, validación completa y cierre sin cobro.
 """
 
 import re
-from postgrest.exceptions import APIError
 
-from backend.core.config import supabase
+from backend.repositorios import catalogo as repo_catalogo
+from backend.repositorios import reparaciones as repo_reparaciones
 from backend.core.normalizacion import (
     _sin_tildes,
     normalizar_kilometraje,
@@ -15,27 +15,9 @@ from backend.core.normalizacion import (
     validar_identificacion_ec,
 )
 from backend.core.tiempo import _instante
-from backend.servicios.garantias import COLUMNAS_GARANTIA, buscar_garantia
+from backend.servicios.garantias import buscar_garantia
 from backend.servicios.materiales import materiales_segun_modulos, total_materiales_cobrables
 from backend.servicios.tecnicos import canonizar_tecnico
-
-def guardar_reparacion(operacion: str, datos: dict, id_orden=None):
-    def ejecutar(payload):
-        tabla = supabase.table("reparaciones")
-        if operacion == "insert":
-            return tabla.insert(payload).execute()
-        return tabla.update(payload).eq("id", id_orden).execute()
-    try:
-        return ejecutar(datos)
-    except APIError as e:
-        # Migración 2026-10-07 sin ejecutar: se guarda igual, solo sin esa columna
-        if "motivo_antes_cierre" in str(e) and "motivo_antes_cierre" in datos:
-            print("Aviso: falta la columna reparaciones.motivo_antes_cierre (migración 2026-10-07).")
-            return guardar_reparacion(operacion, {k: v for k, v in datos.items() if k != "motivo_antes_cierre"}, id_orden)
-        if any(c in str(e) for c in COLUMNAS_GARANTIA):
-            print("Aviso: faltan columnas de garantía/kilometraje (ejecuta la migración 2026-09-23e). Se guarda sin ellas.")
-            return ejecutar({k: v for k, v in datos.items() if k not in COLUMNAS_GARANTIA})
-        raise
 
 # ------------------------------------------------------------------------------
 # Campos obligatorios de una orden de trabajo (en este orden se muestran en el modal)
@@ -97,8 +79,7 @@ def normalizar_trabajos_nuevos(d: dict, taller_id) -> list[dict]:
     if not nuevos:
         return []
     try:
-        catalogo = (supabase.table("servicios").select("id, nombre_servicio, precio_base")
-                    .eq("taller_id", taller_id).execute().data) or []
+        catalogo = repo_catalogo.con_precio(taller_id) or []
     except Exception:
         catalogo = []
     resultado = []
@@ -155,9 +136,8 @@ def validar_orden_trabajo(d: dict, taller_id, mapa_tecnicos: dict[str, str], tex
 
     ultima = None
     if placa and placa != "S/C":
-        res = (supabase.table("reparaciones").select("*").eq("vehiculo", placa)
-               .eq("taller_id", taller_id).order("id", desc=True).limit(1).execute())
-        ultima = res.data[0] if res.data else None
+        filas = repo_reparaciones.ultima_de_placa(taller_id, placa)
+        ultima = filas[0] if filas else None
     pendiente = bool(ultima and ultima.get("estado") == "Pendiente")
 
     # ¿Este mensaje cierra la orden? (candado 1: la IA dice "cierre";
@@ -189,8 +169,7 @@ def validar_orden_trabajo(d: dict, taller_id, mapa_tecnicos: dict[str, str], tex
     materiales_previos = []
     if pendiente:
         try:
-            for r in (supabase.table("reparacion_detalles").select("*, inventario(codigo, nombre)")
-                      .eq("reparacion_id", ultima["id"]).execute().data or []):
+            for r in repo_reparaciones.detalles_con_inventario(ultima["id"]):
                 inv = r.get("inventario") or {}
                 materiales_previos.append({"codigo": inv.get("codigo", ""), "nombre": inv.get("nombre", ""),
                                            "cantidad": r.get("cantidad") or 0, "precio_unitario": float(r.get("precio_unitario") or 0),

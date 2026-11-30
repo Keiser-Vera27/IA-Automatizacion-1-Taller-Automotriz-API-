@@ -3,7 +3,8 @@ Protege el principio de alta cohesión y bajo acoplamiento: si alguien agrega
 una importación que rompe las capas, esta prueba falla.
 
 Capas (cada una solo puede importar de las que están más abajo):
-    api -> trabajadores -> ia (prompts, analista) -> servicios -> ia.proveedores -> modelos -> core
+    api -> trabajadores -> ia (prompts, analista) -> servicios
+        -> repositorios / ia.proveedores -> modelos -> core
 """
 import ast
 import pathlib
@@ -13,6 +14,7 @@ RAIZ = pathlib.Path(__file__).resolve().parent.parent / "backend"
 NIVEL = {
     "core": 0,
     "modelos": 1,
+    "repositorios": 2,
     "ia.proveedores": 2,
     "servicios": 3,
     "ia": 4,
@@ -93,3 +95,18 @@ def test_solo_config_lee_variables_de_entorno():
         if "os.getenv" in texto or "os.environ" in texto:
             lectores.append(str(archivo.relative_to(RAIZ)))
     assert not lectores, "Leen variables de entorno fuera de core/config.py: " + ", ".join(lectores)
+
+
+def test_solo_los_repositorios_consultan_supabase():
+    """Acceso a datos en un solo lugar: si cambia una tabla, solo se toca su repositorio."""
+    import re
+    patron = re.compile(r"\.table\(|\.rpc\(|\.auth\.|create_client\(|import supabase\b|config import [^\n]*\bsupabase\b")
+    fuera = []
+    for archivo in RAIZ.rglob("*.py"):
+        relativo = archivo.relative_to(RAIZ)
+        if relativo.parts[0] == "repositorios" or relativo == pathlib.Path("core/config.py"):
+            continue
+        for n, linea in enumerate(archivo.read_text(encoding="utf-8").splitlines(), 1):
+            if patron.search(linea):
+                fuera.append(f"{relativo}:{n}: {linea.strip()}")
+    assert not fuera, "Consultas a Supabase fuera de backend/repositorios/:\n" + "\n".join(fuera)

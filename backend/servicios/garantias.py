@@ -5,9 +5,11 @@ búsqueda de garantías vigentes de un vehículo.
 
 from datetime import datetime, timedelta
 
-from backend.core.config import supabase
 from backend.core.normalizacion import _entero_o_none, _sin_tildes, normalizar_kilometraje
 from backend.core.tiempo import ZONA_ECUADOR
+from backend.repositorios import catalogo as repo_catalogo
+from backend.repositorios import reparaciones as repo_reparaciones
+from backend.repositorios import talleres as repo_talleres
 
 # --- Garantías (etapa 1) ---
 GARANTIA_DIAS_DEFECTO = 30      # respaldo si el taller aún no configuró la suya
@@ -16,8 +18,7 @@ GARANTIA_KM_DEFECTO = 1000
 def obtener_garantia_taller(taller_id) -> tuple[int, int]:
     """Garantía por defecto que definió el dueño del taller (días, km)."""
     try:
-        fila = (supabase.table("talleres").select("garantia_dias_defecto, garantia_km_defecto")
-                .eq("id", taller_id).limit(1).execute()).data
+        fila = repo_talleres.garantia_por_defecto(taller_id)
         if fila:
             dias = fila[0].get("garantia_dias_defecto")
             km = fila[0].get("garantia_km_defecto")
@@ -40,7 +41,7 @@ def calcular_garantia(taller_id, trabajo_realizado: str, kilometraje,
     trabajo = _sin_tildes(trabajo_realizado)
     coincidencias = []
     try:
-        servicios = (supabase.table("servicios").select("*").eq("taller_id", taller_id).execute().data) or []
+        servicios = repo_catalogo.todos(taller_id) or []
         coincidencias = [sv for sv in servicios
                          if _sin_tildes(sv.get("nombre_servicio")) and _sin_tildes(sv.get("nombre_servicio")) in trabajo]
     except Exception as e:
@@ -73,8 +74,6 @@ def calcular_garantia(taller_id, trabajo_realizado: str, kilometraje,
         "garantia_servicio": origen,
     }
 
-_COLS_GARANTIA_SELECT = "id, vehiculo, trabajo_realizado, oficial, fecha_salida, garantia_vence, garantia_km_limite"
-
 def _evaluar_garantia(o: dict, km_actual: int | None) -> dict | None:
     """Estado de la garantía de una orden terminada. None si no tiene, o si
     venció hace más de 60 días (ya no es relevante avisar)."""
@@ -104,10 +103,7 @@ def buscar_garantia(taller_id, placa: str, km_actual: int | None) -> dict | None
     de aceite sin garantía "tapaba" la garantía vigente de un trabajo anterior)."""
     desde = (datetime.now(ZONA_ECUADOR).date() - timedelta(days=60)).isoformat()
     try:
-        filas = (supabase.table("reparaciones").select(_COLS_GARANTIA_SELECT)
-                 .eq("taller_id", taller_id).eq("vehiculo", placa).eq("estado", "Terminado")
-                 .gte("garantia_vence", desde)
-                 .order("fecha_salida", desc=True).limit(20).execute()).data or []
+        filas = repo_reparaciones.con_garantia_vigente(taller_id, placa, desde)
     except Exception:
         return None   # migración de garantías aún no ejecutada
     evaluadas = [g for g in (_evaluar_garantia(f, km_actual) for f in filas) if g]
@@ -121,10 +117,7 @@ def buscar_garantias_lote(taller_id, placas: list[str]) -> dict[str, dict]:
         return {}
     desde = (datetime.now(ZONA_ECUADOR).date() - timedelta(days=60)).isoformat()
     try:
-        filas = (supabase.table("reparaciones").select(_COLS_GARANTIA_SELECT)
-                 .eq("taller_id", taller_id).eq("estado", "Terminado")
-                 .in_("vehiculo", placas).gte("garantia_vence", desde)
-                 .order("fecha_salida", desc=True).execute()).data or []
+        filas = repo_reparaciones.con_garantia_vigente_lote(taller_id, placas, desde)
     except Exception:
         return {}
     # Por placa: la orden más reciente con garantía VIGENTE por fecha; si ninguna
@@ -138,10 +131,5 @@ def buscar_garantias_lote(taller_id, placas: list[str]) -> dict[str, dict]:
         if actual is None or (vigente and str(actual.get("garantia_vence") or "")[:10] < hoy):
             elegida[placa] = f
     return elegida
-
-# Columnas nuevas de garantía/kilometraje: si la migración aún no se ejecutó,
-# se guarda la orden sin ellas en lugar de fallar.
-COLUMNAS_GARANTIA = ("kilometraje", "garantia_dias", "garantia_km", "garantia_vence",
-                     "garantia_km_limite", "garantia_servicio", "trabajos", "cilindros")
 
 CAUSAS_GARANTIA = {"mano_obra": "Falla de mano de obra", "repuesto": "Falla del repuesto", "otra": "Otra causa"}

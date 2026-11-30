@@ -6,8 +6,7 @@ import re
 from fastapi import APIRouter, HTTPException, Request
 from postgrest.exceptions import APIError
 
-from backend.core.config import supabase
-from backend.core.seguridad import obtener_cliente_seguro
+from backend.servicios.acceso import obtener_cliente_seguro
 from backend.modelos.servicios import (
     ConfigMaterialesServicio,
     GarantiaServicio,
@@ -15,6 +14,9 @@ from backend.modelos.servicios import (
     NuevoMaterialServicio,
     NuevoServicio,
 )
+from backend.repositorios import catalogo as repo_catalogo
+from backend.repositorios import inventario as repo_inventario
+from backend.repositorios import talleres as repo_talleres
 from backend.servicios.catalogo import _error_migracion_materiales, _servicio_del_taller
 from backend.servicios.garantias import obtener_garantia_taller
 from backend.servicios.modulos import exigir_modulo, modulo_activo
@@ -24,13 +26,13 @@ router = APIRouter()
 @router.get("/servicios")
 def listar_servicios(request: Request):
     cliente_seguro, taller_id = obtener_cliente_seguro(request)
-    data = cliente_seguro.table("servicios").select("*").eq("taller_id", taller_id).order("nombre_servicio").execute().data
+    data = repo_catalogo.listar(cliente_seguro, taller_id)
     dias, km = obtener_garantia_taller(taller_id)
     try:
         if not modulo_activo(taller_id, "materiales_servicio"):
             raise LookupError("módulo de materiales no incluido")
         conteo: dict[str, int] = {}
-        for f in (supabase.table("servicio_materiales").select("servicio_id").eq("taller_id", taller_id).execute().data or []):
+        for f in repo_catalogo.servicios_con_materiales(taller_id):
             conteo[str(f["servicio_id"])] = conteo.get(str(f["servicio_id"]), 0) + 1
         for sv in data:
             sv["n_materiales"] = conteo.get(str(sv["id"]), 0)
@@ -46,7 +48,7 @@ def agregar_servicio(datos: NuevoServicio, request: Request):
         fila["garantia_dias"] = datos.garantia_dias
     if datos.garantia_km is not None:
         fila["garantia_km"] = datos.garantia_km
-    cliente_seguro.table("servicios").insert(fila).execute()
+    repo_catalogo.crear(cliente_seguro, fila)
     return {"status": "ok", "mensaje": "Servicio agregado exitosamente"}
 
 @router.put("/garantia-taller")
@@ -55,7 +57,7 @@ def actualizar_garantia_taller(datos: GarantiaTaller, request: Request):
     _, taller_id = obtener_cliente_seguro(request)
     try:
         # Cliente admin filtrado por el taller del JWT (talleres puede no tener política de UPDATE)
-        supabase.table("talleres").update({"garantia_dias_defecto": datos.dias, "garantia_km_defecto": datos.km}).eq("id", taller_id).execute()
+        repo_talleres.actualizar(taller_id, {"garantia_dias_defecto": datos.dias, "garantia_km_defecto": datos.km})
     except APIError as e:
         if "garantia" in str(e):
             raise HTTPException(status_code=500, detail="Falta ejecutar en Supabase la migración sql/2026-09-23e_garantias_kilometraje.sql.")
@@ -68,8 +70,7 @@ def listar_materiales_servicio(servicio_id: str, request: Request):
     exigir_modulo(taller_id, "materiales_servicio")
     servicio = _servicio_del_taller(servicio_id, taller_id)
     try:
-        filas = (supabase.table("servicio_materiales").select("*, inventario(codigo, nombre, cantidad)")
-                 .eq("taller_id", taller_id).eq("servicio_id", servicio_id).order("id").execute()).data or []
+        filas = repo_catalogo.materiales_del_servicio(taller_id, servicio_id)
     except Exception as e:
         _error_migracion_materiales(e)
     return {
@@ -87,16 +88,15 @@ def agregar_material_servicio(servicio_id: str, datos: NuevoMaterialServicio, re
     _, taller_id = obtener_cliente_seguro(request)
     exigir_modulo(taller_id, "materiales_servicio")
     _servicio_del_taller(servicio_id, taller_id)
-    inv = (supabase.table("inventario").select("id").eq("taller_id", taller_id)
-           .eq("codigo", datos.codigo.strip()).limit(1).execute()).data
+    inv = repo_inventario.buscar_por_codigo(taller_id, datos.codigo.strip(), "id")
     if not inv:
         raise HTTPException(status_code=400, detail=f"El código '{datos.codigo.strip()}' no existe en el inventario de este taller.")
     try:
-        supabase.table("servicio_materiales").insert({
-            "taller_id": taller_id, "servicio_id": servicio_id, "inventario_id": inv[0]["id"],
+        repo_catalogo.agregar_material({
+            "taller_id": taller_id, "servicio_id": servicio_id, "inventario_id": inv["id"],
             "cantidad": datos.cantidad, "por_cilindro": datos.por_cilindro,
             "modelo": re.sub(r"\s+", " ", datos.modelo).strip() or None,
-        }).execute()
+        })
     except APIError as e:
         if e.code == "23505":
             raise HTTPException(status_code=409, detail="Ese material ya está en esta variante del servicio.")
@@ -107,8 +107,7 @@ def agregar_material_servicio(servicio_id: str, datos: NuevoMaterialServicio, re
 def eliminar_material_servicio(servicio_id: str, material_id: str, request: Request):
     _, taller_id = obtener_cliente_seguro(request)
     exigir_modulo(taller_id, "materiales_servicio")
-    res = (supabase.table("servicio_materiales").delete().eq("id", material_id)
-           .eq("servicio_id", servicio_id).eq("taller_id", taller_id).execute()).data
+    res = repo_catalogo.quitar_material(taller_id, servicio_id, material_id)
     if not res:
         raise HTTPException(status_code=404, detail="No se encontró el material en este servicio.")
     return {"status": "ok"}
@@ -119,8 +118,7 @@ def configurar_materiales_servicio(servicio_id: str, datos: ConfigMaterialesServ
     exigir_modulo(taller_id, "materiales_servicio")
     _servicio_del_taller(servicio_id, taller_id)
     try:
-        supabase.table("servicios").update({"materiales_incluidos": datos.materiales_incluidos}) \
-            .eq("id", servicio_id).eq("taller_id", taller_id).execute()
+        repo_catalogo.actualizar_materiales_incluidos(taller_id, servicio_id, datos.materiales_incluidos)
     except APIError as e:
         _error_migracion_materiales(e)
     return {"status": "ok"}
@@ -128,15 +126,14 @@ def configurar_materiales_servicio(servicio_id: str, datos: ConfigMaterialesServ
 @router.patch("/servicios/{servicio_id}/garantia")
 def actualizar_garantia_servicio(servicio_id: str, datos: GarantiaServicio, request: Request):
     cliente_seguro, taller_id = obtener_cliente_seguro(request)
-    res = (cliente_seguro.table("servicios")
-           .update({"garantia_dias": datos.garantia_dias, "garantia_km": datos.garantia_km})
-           .eq("id", servicio_id).eq("taller_id", taller_id).execute())
-    if not res.data:
+    res = repo_catalogo.actualizar_garantia(cliente_seguro, taller_id, servicio_id,
+                                            datos.garantia_dias, datos.garantia_km)
+    if not res:
         raise HTTPException(status_code=404, detail="No se encontró el servicio en este taller.")
     return {"status": "ok"}
 
 @router.delete("/servicios/{servicio_id}")
 def eliminar_servicio(servicio_id: str, request: Request):
     cliente_seguro, taller_id = obtener_cliente_seguro(request)
-    cliente_seguro.table("servicios").delete().eq("id", servicio_id).eq("taller_id", taller_id).execute()
+    repo_catalogo.eliminar(cliente_seguro, taller_id, servicio_id)
     return {"status": "ok", "mensaje": "Servicio eliminado"}

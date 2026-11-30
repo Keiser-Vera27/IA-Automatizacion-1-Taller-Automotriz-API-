@@ -6,12 +6,15 @@ se revisa solo cada 3 minutos para recuperarse de fallos.
 import asyncio
 from postgrest.exceptions import APIError
 
-from backend.core.config import supabase
 from backend.core.normalizacion import _sin_tildes, normalizar_kilometraje
 from backend.core.tiempo import ahora_utc_str
 from backend.ia.prompts import construir_prompt_extraccion
 from backend.ia.proveedores import generar_json_con_respaldo
 from backend.modelos.ordenes import ClasificacionMensaje
+from backend.repositorios import cola_mensajes as repo_cola
+from backend.repositorios import gastos as repo_gastos
+from backend.repositorios import inventario as repo_inventario
+from backend.repositorios import reparaciones as repo_reparaciones
 from backend.servicios.cola import ESTADO_COLA_INCOMPLETO, obtener_datos_pre_extraidos
 from backend.servicios.garantias import calcular_garantia
 from backend.servicios.materiales import (
@@ -22,7 +25,6 @@ from backend.servicios.materiales import (
 )
 from backend.servicios.modulos import modulo_activo
 from backend.servicios.ordenes import (
-    guardar_reparacion,
     normalizar_trabajos_nuevos,
     texto_trabajos,
     total_trabajos,
@@ -41,8 +43,7 @@ async def trabajador_silencioso():
     print("EL TRABAJADOR SILENCIOSO SE HA DESPERTADO")
     
     try:
-        response = supabase.rpc("reclamar_mensajes_pendientes", {"cantidad": 20, "max_intentos": 3}).execute()
-        pendientes = response.data
+        pendientes = repo_cola.reclamar_pendientes(cantidad=20, max_intentos=3)
         print(f"Mensajes atrapados en la BD: {len(pendientes) if pendientes else 0}")
     except Exception as e:
         print(f"ERROR AL HABLAR CON SUPABASE: {e}")
@@ -90,10 +91,10 @@ async def trabajador_silencioso():
             intentos_usados = msj.get("intentos", 1)
             estado_final = "Error permanente (máx. reintentos alcanzado)" if intentos_usados >= 5 else "Error"
 
-            supabase.table("cola_mensajes").update({
+            repo_cola.actualizar(id_msj, {
                 "estado": estado_final,
                 "ultimo_error": detalle_error
-            }).eq("id", id_msj).execute()
+            })
             await asyncio.sleep(2)
             continue
 
@@ -102,10 +103,10 @@ async def trabajador_silencioso():
 
         # Plan sin inventario: un ingreso/devolución de repuestos no se aplica
         if tipo in ("inventario", "devolucion") and not modulo_activo(taller_id, "inventario"):
-            supabase.table("cola_mensajes").update({
+            repo_cola.actualizar(id_msj, {
                 "estado": "Omitido (módulo no incluido)",
                 "ultimo_error": "El plan del taller no incluye Inventario de repuestos.",
-            }).eq("id", id_msj).execute()
+            })
             continue
 
         if tipo == "reparacion" and resultado.get("reparacion"):
@@ -142,13 +143,13 @@ async def trabajador_silencioso():
 
             ultima_orden = None
             if placa and placa != "S/C":
-                res_rep = supabase.table("reparaciones").select("*").eq("vehiculo", placa).eq("taller_id", taller_id).order("id", desc=True).limit(1).execute()
-                ultima_orden = res_rep.data[0] if res_rep.data else None
+                res_rep = repo_reparaciones.ultima_de_placa(taller_id, placa)
+                ultima_orden = res_rep[0] if res_rep else None
 
             # Cierre duplicado: el mismo vehículo ya se cerró hoy y no hay orden abierta
             if cierra and ultima_orden and ultima_orden["estado"] == 'Terminado':
                 if str(ultima_orden.get("fecha_salida") or "")[:10] == tiempo_actual[:10]:
-                    supabase.table("cola_mensajes").update({"estado": "Bloqueado (Duplicado)"}).eq("id", id_msj).execute()
+                    repo_cola.actualizar(id_msj, {"estado": "Bloqueado (Duplicado)"})
                     continue
 
             # Normalización estricta de Cédula y Banco a string plano
@@ -211,7 +212,7 @@ async def trabajador_silencioso():
                 else:
                     datos_actualizar["estado"] = "Pendiente"
 
-                guardar_reparacion("update", datos_actualizar, ultima_orden["id"])
+                repo_reparaciones.guardar("update", datos_actualizar, ultima_orden["id"])
                 reparacion_id_actual = ultima_orden["id"]
                 modelo_final, cilindros_final = datos_actualizar["modelo"], datos_actualizar["cilindros"]
             else:
@@ -232,7 +233,7 @@ async def trabajador_silencioso():
                                                     d.get("garantia_dias"), d.get("garantia_km"))
                                   if cierra and not es_venta_mostrador else {})
                 try:
-                    insertada = guardar_reparacion("insert", {
+                    insertada = repo_reparaciones.guardar("insert", {
                         "taller_id": taller_id,
                         "vehiculo": placa if placa else "S/C",
                         "modelo": _heredar("modelo", d.get("modelo")),
@@ -287,11 +288,11 @@ async def trabajador_silencioso():
                 # Al cerrar sin monto dicho: cobro = trabajos + materiales que se cobran aparte
                 if cierra and not float(d.get("cobro") or 0):
                     try:
-                        detalles = supabase.table("reparacion_detalles").select("*").eq("reparacion_id", reparacion_id_actual).execute().data or []
+                        detalles = repo_reparaciones.detalles(reparacion_id_actual)
                         cobro_total = round(total_trabajos(lista_final) + total_materiales_cobrables(
                             [{**x, "incluido": bool(x.get("incluido"))} for x in detalles]), 2)
                         if cobro_total > 0:
-                            supabase.table("reparaciones").update({"cobro": cobro_total}).eq("id", reparacion_id_actual).eq("taller_id", taller_id).execute()
+                            repo_reparaciones.fijar_cobro(taller_id, reparacion_id_actual, cobro_total)
                     except Exception as e_cobro:
                         print(f"No se pudo recalcular el cobro de la orden {reparacion_id_actual}: {e_cobro}")
 
@@ -299,7 +300,7 @@ async def trabajador_silencioso():
         elif tipo == "gasto" and resultado.get("gasto"):
             d = resultado["gasto"]
             try:
-                supabase.table("gastos").insert({
+                repo_gastos.registrar({
                     "taller_id": taller_id,
                     "monto": d.get("monto", 0.0),
                     "motivo": d.get("motivo", ""),
@@ -307,7 +308,7 @@ async def trabajador_silencioso():
                     "responsable": d.get("responsable", ""),
                     "fecha_hora": tiempo_actual,
                     "mensaje_id": id_msj
-                }).execute()
+                })
             except APIError as e:
                 if e.code == "23505":
                     print(f"Mensaje {id_msj} ya había creado este gasto antes, no se duplica.")
@@ -316,21 +317,21 @@ async def trabajador_silencioso():
 
         elif tipo == "inventario" and resultado.get("inventario"):
             d = resultado["inventario"]
-            inv_res = supabase.table("inventario").select("id, cantidad").eq("codigo", d.get("codigo", "S/C")).eq("taller_id", taller_id).execute()
+            inv_res = repo_inventario.existencias_por_codigo(taller_id, d.get("codigo", "S/C"))
 
-            if inv_res.data:
-                rep_existente = inv_res.data[0]
+            if inv_res:
+                rep_existente = inv_res[0]
                 nueva_cantidad = rep_existente["cantidad"] + d.get("cantidad", 0)
-                supabase.table("inventario").update({
+                repo_inventario.actualizar(rep_existente["id"], {
                     "cantidad": nueva_cantidad,
                     "costo": d.get("costo", 0.0),
                     "precio_venta": d.get("precio_venta", 0.0),
                     "proveedor": d.get("proveedor", "General"),
                     "fecha_actualizacion": tiempo_actual
-                }).eq("id", rep_existente["id"]).execute()
+                })
             else:
                 try:
-                    supabase.table("inventario").insert({
+                    repo_inventario.crear({
                         "taller_id": taller_id,
                         "codigo": d.get("codigo", "S/C"),
                         "nombre": d.get("nombre", ""),
@@ -342,7 +343,7 @@ async def trabajador_silencioso():
                         "precio_venta": d.get("precio_venta", 0.0),
                         "fecha_actualizacion": tiempo_actual,
                         "mensaje_id": id_msj
-                    }).execute()
+                    })
                 except APIError as e:
                     if e.code == "23505":
                         print(f"Mensaje {id_msj} ya había creado este repuesto antes, no se duplica.")
@@ -351,25 +352,25 @@ async def trabajador_silencioso():
 
         elif tipo == "devolucion" and resultado.get("devolucion"):
             d = resultado["devolucion"]
-            inv_res = supabase.table("inventario").select("id, cantidad").eq("codigo", d.get("codigo", "S/C")).eq("taller_id", taller_id).execute()
-            if inv_res.data:
-                rep = inv_res.data[0]
+            inv_res = repo_inventario.existencias_por_codigo(taller_id, d.get("codigo", "S/C"))
+            if inv_res:
+                rep = inv_res[0]
                 nueva_cantidad = rep["cantidad"] + d.get("cantidad", 0)
-                supabase.table("inventario").update({
+                repo_inventario.actualizar(rep["id"], {
                     "cantidad": nueva_cantidad,
                     "fecha_actualizacion": tiempo_actual
-                }).eq("id", rep["id"]).execute()
+                })
             else:
-                supabase.table("cola_mensajes").update({"estado": "Error (Repuesto no encontrado)"}).eq("id", id_msj).execute()
+                repo_cola.actualizar(id_msj, {"estado": "Error (Repuesto no encontrado)"})
                 continue
         else:
-            supabase.table("cola_mensajes").update({"estado": "Error (No clasificable)"}).eq("id", id_msj).execute()
+            repo_cola.actualizar(id_msj, {"estado": "Error (No clasificable)"})
             continue
 
         cambios_cola = {"estado": estado_cola_final}
         if nota_cola:
             cambios_cola["ultimo_error"] = nota_cola
-        supabase.table("cola_mensajes").update(cambios_cola).eq("id", id_msj).execute()
+        repo_cola.actualizar(id_msj, cambios_cola)
         await asyncio.sleep(3)
 
 # ==============================================================================

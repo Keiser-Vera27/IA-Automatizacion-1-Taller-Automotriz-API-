@@ -5,9 +5,8 @@ Rutas de cotizaciones (internas y la vista pública para el cliente).
 from datetime import datetime, timedelta
 from fastapi import APIRouter, HTTPException, Request
 
-from backend.core.config import supabase
 from backend.core.normalizacion import normalizar_telefono_ec
-from backend.core.seguridad import obtener_cliente_seguro
+from backend.servicios.acceso import obtener_cliente_seguro
 from backend.core.tiempo import ZONA_ECUADOR, ahora_utc_str
 from backend.modelos.cotizaciones import (
     AvisosVistos,
@@ -15,6 +14,10 @@ from backend.modelos.cotizaciones import (
     NuevaCotizacion,
     RespuestaCotizacion,
 )
+from backend.repositorios import catalogo as repo_catalogo
+from backend.repositorios import cotizaciones as repo_cotizaciones
+from backend.repositorios import inventario as repo_inventario
+from backend.repositorios import reparaciones as repo_reparaciones
 from backend.servicios.cotizaciones import (
     MIGRACION_AVISOS_COTIZACION,
     _cotizacion_por_token,
@@ -36,16 +39,15 @@ def crear_cotizacion(reparacion_id: str, datos: NuevaCotizacion, request: Reques
     exigir_modulo(taller_id, "cotizaciones")
     import secrets
 
-    orden = (supabase.table("reparaciones").select("id, vehiculo, modelo, cliente, telefono, estado")
-             .eq("id", reparacion_id).eq("taller_id", taller_id).limit(1).execute().data or [None])[0]
+    orden = (repo_reparaciones.obtener(taller_id, reparacion_id, "id, vehiculo, modelo, cliente, telefono, estado")
+             or [None])[0]
     if not orden:
         raise HTTPException(status_code=404, detail="Esa orden no existe en este taller.")
     if orden.get("estado") != "Pendiente":
         raise HTTPException(status_code=400, detail="Solo se puede cotizar una orden abierta (vehículo en el taller).")
 
     # Validar y completar cada línea con los datos del taller (nunca de otro taller)
-    servicios = {str(s["id"]): s for s in (supabase.table("servicios").select("id, nombre_servicio")
-                                           .eq("taller_id", taller_id).execute().data or [])}
+    servicios = {str(s["id"]): s for s in repo_catalogo.nombres(taller_id)}
     filas_items = []
     for n, it in enumerate(datos.items):
         desc = it.descripcion.strip()
@@ -60,8 +62,7 @@ def crear_cotizacion(reparacion_id: str, datos: NuevaCotizacion, request: Reques
             if not it.codigo:
                 raise HTTPException(status_code=400, detail=f"Línea {n + 1}: indica el código del repuesto.")
             exigir_modulo(taller_id, "inventario")
-            inv = (supabase.table("inventario").select("id, nombre").eq("taller_id", taller_id)
-                   .eq("codigo", it.codigo.strip()).limit(1).execute().data or [None])[0]
+            inv = repo_inventario.buscar_por_codigo(taller_id, it.codigo.strip(), "id, nombre")
             if not inv:
                 raise HTTPException(status_code=400, detail=f"Línea {n + 1}: el código {it.codigo} no está en tu inventario.")
             inventario_id = str(inv["id"])
@@ -75,14 +76,13 @@ def crear_cotizacion(reparacion_id: str, datos: NuevaCotizacion, request: Reques
     total = round(sum(f["cantidad"] * f["precio_unitario"] for f in filas_items), 2)
 
     try:
-        cot = supabase.table("cotizaciones").insert({
+        cot = repo_cotizaciones.crear({
             "taller_id": taller_id, "reparacion_id": orden["id"], "token": secrets.token_urlsafe(24),
             "estado": "pendiente", "vehiculo": orden.get("vehiculo"), "cliente": orden.get("cliente"),
             "nota": datos.nota.strip() or None, "total": total,
             "vence": (datetime.now(ZONA_ECUADOR).date() + timedelta(days=datos.validez_dias)).isoformat(),
-        }).execute().data[0]
-        items = supabase.table("cotizacion_items").insert(
-            [{**f, "cotizacion_id": cot["id"]} for f in filas_items]).execute().data or []
+        })
+        items = repo_cotizaciones.crear_items([{**f, "cotizacion_id": cot["id"]} for f in filas_items])
     except HTTPException:
         raise
     except Exception as e:
@@ -106,11 +106,9 @@ def listar_cotizaciones(reparacion_id: str, request: Request):
     _, taller_id = obtener_cliente_seguro(request)
     exigir_modulo(taller_id, "cotizaciones")
     try:
-        cots = (supabase.table("cotizaciones").select("*").eq("taller_id", taller_id)
-                .eq("reparacion_id", reparacion_id).order("id", desc=True).execute().data or [])
+        cots = repo_cotizaciones.de_la_orden(taller_id, reparacion_id)
         ids = [c["id"] for c in cots]
-        items = (supabase.table("cotizacion_items").select("*").in_("cotizacion_id", ids)
-                 .eq("taller_id", taller_id).execute().data or []) if ids else []
+        items = repo_cotizaciones.items_de(taller_id, ids) if ids else []
     except Exception as e:
         _error_cotizaciones(e)
     base = url_publica(request)
@@ -118,8 +116,7 @@ def listar_cotizaciones(reparacion_id: str, request: Request):
     # Para reenviar por WhatsApp una cotización que aún espera respuesta
     if any(r["estado"] == "pendiente" for r in resultado):
         from urllib.parse import quote
-        orden = (supabase.table("reparaciones").select("vehiculo, modelo, cliente, telefono").eq("id", reparacion_id)
-                 .eq("taller_id", taller_id).limit(1).execute().data or [{}])[0]
+        orden = (repo_reparaciones.obtener(taller_id, reparacion_id, "vehiculo, modelo, cliente, telefono") or [{}])[0]
         telefono, valido = normalizar_telefono_ec(orden.get("telefono"))
         nombre = _nombre_taller(taller_id)
         for r, c in zip(resultado, cots):
@@ -135,8 +132,7 @@ def anular_cotizacion(cotizacion_id: str, request: Request):
     _, taller_id = obtener_cliente_seguro(request)
     exigir_modulo(taller_id, "cotizaciones")
     try:
-        filas = (supabase.table("cotizaciones").update({"estado": "anulada"})
-                 .eq("id", cotizacion_id).eq("taller_id", taller_id).eq("estado", "pendiente").execute().data or [])
+        filas = repo_cotizaciones.anular_pendiente(taller_id, cotizacion_id)
     except Exception as e:
         _error_cotizaciones(e)
     if not filas:
@@ -151,11 +147,7 @@ def avisos_cotizaciones(request: Request):
     if not modulo_activo(taller_id, "cotizaciones"):
         return {"avisos": []}
     try:
-        cots = (supabase.table("cotizaciones")
-                .select("id, reparacion_id, vehiculo, cliente, total, total_aprobado, comentario_cliente, "
-                        "aplicada_a_orden, respondido_en")
-                .eq("taller_id", taller_id).eq("estado", "respondida").is_("aviso_visto_en", "null")
-                .order("respondido_en").limit(MAX_AVISOS_COTIZACION).execute().data or [])
+        cots = repo_cotizaciones.respondidas_sin_ver(taller_id, MAX_AVISOS_COTIZACION)
     except Exception as e:
         # Sin la migración de avisos (o sin la de cotizaciones) no hay avisos: no se rompe la página
         print(f"Avisos de cotización no disponibles (¿falta {MIGRACION_AVISOS_COTIZACION}?): {e}")
@@ -164,8 +156,8 @@ def avisos_cotizaciones(request: Request):
         return {"avisos": []}
 
     ids = [c["id"] for c in cots]
-    items = (supabase.table("cotizacion_items").select("cotizacion_id, descripcion, decision, cantidad, precio_unitario")
-             .in_("cotizacion_id", ids).eq("taller_id", taller_id).order("orden").execute().data or [])
+    items = repo_cotizaciones.items_de_ordenados(
+        taller_id, ids, "cotizacion_id, descripcion, decision, cantidad, precio_unitario")
     avisos = []
     for c in cots:
         propios = [i for i in items if str(i["cotizacion_id"]) == str(c["id"])]
@@ -192,8 +184,7 @@ def marcar_avisos_vistos(datos: AvisosVistos, request: Request):
     """El taller pulsó OK en el aviso: no se vuelve a mostrar."""
     _, taller_id = obtener_cliente_seguro(request)
     try:
-        supabase.table("cotizaciones").update({"aviso_visto_en": ahora_utc_str()}) \
-            .eq("taller_id", taller_id).in_("id", datos.ids).is_("aviso_visto_en", "null").execute()
+        repo_cotizaciones.marcar_avisos_vistos(taller_id, datos.ids, ahora_utc_str())
     except Exception as e:
         print(f"No se pudieron marcar los avisos de cotización como vistos: {e}")
     return {"status": "ok"}
@@ -220,15 +211,14 @@ def responder_cotizacion(token: str, datos: RespuestaCotizacion):
     total_aprobado = round(sum(float(i["cantidad"]) * float(i["precio_unitario"]) for i in aprobados), 2)
     # Candado: solo la primera respuesta cuenta (si llegan dos a la vez, la
     # segunda no encuentra la cotización 'pendiente' y no cambia nada)
-    marcada = (supabase.table("cotizaciones").update({
+    marcada = repo_cotizaciones.marcar_respondida(cot["id"], {
         "estado": "respondida", "respondido_en": ahora_utc_str(), "total_aprobado": total_aprobado,
         "comentario_cliente": datos.comentario.strip() or None,
-    }).eq("id", cot["id"]).eq("estado", "pendiente").execute().data or [])
+    })
     if not marcada:
         raise HTTPException(status_code=409, detail="Esta cotización ya fue respondida.")
     for i in items:
-        supabase.table("cotizacion_items").update({"decision": datos.decisiones[str(i["id"])]}) \
-            .eq("id", i["id"]).eq("cotizacion_id", cot["id"]).execute()
+        repo_cotizaciones.fijar_decision(cot["id"], i["id"], datos.decisiones[str(i["id"])])
         i["decision"] = datos.decisiones[str(i["id"])]
 
     aplicada = False
@@ -238,5 +228,5 @@ def responder_cotizacion(token: str, datos: RespuestaCotizacion):
         except Exception as e:
             print(f"No se pudo aplicar la cotización {cot['id']} a su orden: {e}")
         if aplicada:
-            supabase.table("cotizaciones").update({"aplicada_a_orden": True}).eq("id", cot["id"]).execute()
+            repo_cotizaciones.marcar_aplicada(cot["id"])
     return vista_publica({**marcada[0], "aplicada_a_orden": aplicada}, items)

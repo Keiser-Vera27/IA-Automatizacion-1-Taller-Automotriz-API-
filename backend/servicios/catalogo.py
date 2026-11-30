@@ -4,11 +4,10 @@ Validaciones del catálogo de servicios del taller.
 
 from fastapi import HTTPException
 
-from backend.core.config import supabase
+from backend.repositorios import catalogo as repo_catalogo
 
 def _servicio_del_taller(servicio_id: str, taller_id) -> dict:
-    fila = (supabase.table("servicios").select("*").eq("id", servicio_id).eq("taller_id", taller_id)
-            .limit(1).execute()).data
+    fila = repo_catalogo.obtener(taller_id, servicio_id)
     if not fila:
         raise HTTPException(status_code=404, detail="No se encontró el servicio en este taller.")
     return fila[0]

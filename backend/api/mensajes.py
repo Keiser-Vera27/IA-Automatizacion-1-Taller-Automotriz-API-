@@ -7,9 +7,8 @@ import asyncio
 from datetime import datetime
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 
-from backend.core.config import supabase
 from backend.core.normalizacion import normalizar_placa
-from backend.core.seguridad import obtener_cliente_seguro
+from backend.servicios.acceso import obtener_cliente_seguro
 from backend.core.tiempo import ZONA_ECUADOR, ahora_utc_str, validar_fecha_iso
 from backend.ia.analista import responder_consulta_analitica
 from backend.ia.prompts import construir_prompt_enrutador, construir_prompt_extraccion
@@ -20,6 +19,8 @@ from backend.modelos.ordenes import (
     SolicitudUnificada,
     TrabajoTaller,
 )
+from backend.repositorios import cola_mensajes as repo_cola
+from backend.repositorios import reparaciones as repo_reparaciones
 from backend.servicios.caja import (
     es_pedido_ordenes_dia,
     interpretar_fecha_consulta,
@@ -112,24 +113,16 @@ async def procesar_mensaje_unificado(solicitud: SolicitudUnificada, background_t
         # Buscamos la reparación más reciente de esa placa, trayendo también sus repuestos anidados.
         # Cliente admin (no cliente_seguro): el JOIN anidado a reparacion_detalles/inventario
         # requiere que esas tablas también tengan política RLS de SELECT, y no la tienen.
-        orden = (
-            supabase.table("reparaciones")
-            .select("*, reparacion_detalles(*, inventario(codigo, nombre))")
-            .eq("vehiculo", placa)
-            .eq("taller_id", taller_id)
-            .order("fecha_hora", desc=True)
-            .limit(1)
-            .execute()
-        )
+        orden = repo_reparaciones.ultima_de_placa_con_detalles(taller_id, placa)
         
         # Lanzamos un HTTPException (Error 400) para que tu frontend salte al bloque 'if (!res.ok)'
-        if not orden.data:
+        if not orden:
             raise HTTPException(status_code=400, detail=f"No se encontraron registros para la placa {placa} en este taller.")
             
         # Enviamos el paquete de datos puros al frontend
         return {
             "status": "imprimir_orden",
-            "datos_orden": orden.data[0],
+            "datos_orden": orden[0],
             "mensaje_bd": f"Preparando la orden de trabajo para el vehículo {placa}."
         }
 
@@ -159,12 +152,12 @@ async def procesar_mensaje_unificado(solicitud: SolicitudUnificada, background_t
         # la marcará como "Error (No clasificable)" sin efecto — inofensivo.
         señales_no_disponible = ("no está disponible", "temporalmente saturado")
         if any(s in respuesta_analitica for s in señales_no_disponible):
-            cliente_seguro.table("cola_mensajes").insert({
+            repo_cola.encolar(cliente_seguro, {
                 "taller_id": taller_id,
                 "texto": texto_usuario,
                 "fecha_hora": tiempo_actual,
                 "estado": "Pendiente"
-            }).execute()
+            })
             respuesta_analitica += "\n\nTu mensaje quedó guardado y se procesará automáticamente en cuanto la IA esté disponible."
 
         return {

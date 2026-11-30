@@ -5,7 +5,8 @@ de la intención de cada mensaje. Ningún endpoint escribe prompts.
 
 from datetime import date
 
-from backend.core.config import supabase
+from backend.repositorios import catalogo as repo_catalogo
+from backend.repositorios import inventario as repo_inventario
 from backend.core.tiempo import DIAS_SEMANA_ES
 from backend.servicios.modulos import modulo_activo
 
@@ -17,12 +18,12 @@ def construir_prompt_extraccion(taller_id, texto: str, nombres_tecnicos: list[st
 
     # Catálogo de servicios
     try:
-        servicios_res = supabase.table("servicios").select("*").eq("taller_id", taller_id).execute()
+        servicios = repo_catalogo.todos(taller_id)
         lista_servicios_str = "No hay servicios registrados aún."
-        if servicios_res.data:
+        if servicios:
             lista_servicios_str = "\n".join([
                 f"- {s.get('nombre_servicio', s.get('nombre', 'Servicio'))}: ${s.get('precio_base', s.get('precio', 0.0))}" 
-                for s in servicios_res.data
+                for s in servicios
             ])
     except Exception as e:
         print(f"Error interno leyendo el catálogo de servicios: {e}")
@@ -35,12 +36,12 @@ def construir_prompt_extraccion(taller_id, texto: str, nombres_tecnicos: list[st
     try:
         if not modulo_activo(taller_id, "inventario"):
             raise LookupError("sin módulo de inventario")
-        inventario_res = supabase.table("inventario").select("codigo, nombre").eq("taller_id", taller_id).limit(500).execute()
+        inventario = repo_inventario.codigos_y_nombres(taller_id, 500)
         lista_inventario_str = "No hay repuestos registrados en el inventario aún."
-        if inventario_res.data:
+        if inventario:
             lista_inventario_str = "\n".join([
                 f"- {i.get('codigo', 'S/C')}: {i.get('nombre', '')}"
-                for i in inventario_res.data
+                for i in inventario
             ])
     except LookupError:
         lista_inventario_str = ("Este taller NO lleva inventario: nunca uses los tipos 'inventario' ni 'devolucion' "
