@@ -1,14 +1,19 @@
 // ==============================================================================
 // comisiones.js
 // Liquidación de técnicos por rango de fechas y ranking anual en vivo.
-// Parte de la app principal (index.html). Todos los archivos comparten el
-// ámbito global y se cargan en el orden indicado en index.html.
+// Módulo de la app principal (index.html): importa lo que usa de otros
+// archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { mostrarNotificacion } from './chat-geor.js';
+import { dinero } from './cuadre-caja.js';
+import { escaparHTML } from './modal-aviso.js';
+import { esperarModulos, moduloActivo } from './sesion-y-modulos.js';
 
 // ==============================================================================
 // REPORTE DE LIQUIDACIÓN QUINCENAL / PERSONALIZADA
 // ==============================================================================
-async function cargarLiquidacionFechas() {
+export async function cargarLiquidacionFechas() {
     const token = localStorage.getItem("taller_token");
     const fechaInicio = document.getElementById('fechaInicioLiq').value;
     const fechaFin = document.getElementById('fechaFinLiq').value;
@@ -83,7 +88,7 @@ function renderizarLiquidacion(data) {
 // ==============================================================================
 // LEADERBOARD / RANKING ANUAL EN VIVO
 // ==============================================================================
-async function cargarRankingAnual() {
+export async function cargarRankingAnual() {
     const token = localStorage.getItem("taller_token");
     const contenedor = document.getElementById('resultado-ranking-anual');
     if (!contenedor) return;

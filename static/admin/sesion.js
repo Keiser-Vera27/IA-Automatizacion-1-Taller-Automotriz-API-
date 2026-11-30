@@ -1,14 +1,20 @@
 // ==============================================================================
 // admin/sesion.js
 // Inicio y cierre de sesión del superadministrador.
-// Panel de administración (admin.html). Los archivos comparten el ámbito
-// global y se cargan en el orden indicado en admin.html.
+// Módulo del panel de administración (admin.html): importa lo que usa de
+// otros archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { elModal } from './modal.js';
+import { cambiarSeccion } from './navegacion.js';
+import { cargarPlanes, llenarSelectPlanes } from './planes-datos.js';
+import { cargarDashboard } from './resumen.js';
+import { actualizarIconoTema } from './tema.js';
 
 // ==========================================================================
 // SESIÓN
 // ==========================================================================
-function alternarVerClave(forzarOculta = false) {
+export function alternarVerClave(forzarOculta = false) {
     const input = elModal('admin_password');
     const boton = elModal('ver-clave');
     const mostrar = forzarOculta ? false : input.type === 'password';
@@ -17,7 +23,7 @@ function alternarVerClave(forzarOculta = false) {
     boton.setAttribute('aria-label', mostrar ? 'Ocultar contraseña' : 'Mostrar contraseña');
 }
 
-async function loginAdmin() {
+export async function loginAdmin() {
     const em = elModal("admin_email").value.trim();
     const pw = elModal("admin_password").value;
     const error = elModal("login_error");
@@ -56,7 +62,7 @@ async function loginAdmin() {
 }
 
 // Comprueba que el token sea de superadmin y abre el panel. Devuelve true/false.
-async function verificarAcceso(token) {
+export async function verificarAcceso(token) {
     try {
         const res = await fetch("/admin/talleres", { headers: { 'Authorization': `Bearer ${token}` } });
         if (!res.ok) throw new Error();
@@ -76,7 +82,7 @@ async function verificarAcceso(token) {
     return true;
 }
 
-const cerrarSesionAdmin = () => {
+export const cerrarSesionAdmin = () => {
     localStorage.removeItem("admin_token");
     sessionStorage.removeItem('adm_seccion');
     location.reload();

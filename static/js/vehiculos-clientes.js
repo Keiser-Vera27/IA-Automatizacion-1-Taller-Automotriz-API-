@@ -1,9 +1,18 @@
 // ==============================================================================
 // vehiculos-clientes.js
 // Vehículos y clientes: búsqueda y ficha completa de un vehículo.
-// Parte de la app principal (index.html). Todos los archivos comparten el
-// ámbito global y se cargan en el orden indicado en index.html.
+// Módulo de la app principal (index.html): importa lo que usa de otros
+// archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { cabeceraAuth } from './catalogo-servicios.js';
+import { usarPlaca } from './chat-geor.js';
+import { generarImagenFactura } from './comprobantes.js';
+import { dinero } from './cuadre-caja.js';
+import { escaparHTML } from './modal-aviso.js';
+import { cambiarVista } from './navegacion.js';
+import { cargarManifiestoVehiculos, colorVehiculo, imagenVehiculo, ponerTexto } from './panel-vehiculos.js';
+import { animarCifras } from './tema-y-movimiento.js';
 
 // ==========================================================================
 // VEHÍCULOS Y CLIENTES: búsqueda y ficha completa de un vehículo
@@ -11,13 +20,13 @@
 let temporizadorBusquedaVehiculo = null;
 let ordenesFichaActual = {};          // id -> orden completa (para volver a descargar su PNG)
 
-function fechaCorta(iso) {
+export function fechaCorta(iso) {
     if (!iso) return '—';
     return new Date(iso + 'T12:00:00').toLocaleDateString('es-EC', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 // Buscador de placa de la barra superior: lleva a "Vehículos y clientes" con la búsqueda hecha
-function buscarDesdeBarra(evento) {
+export function buscarDesdeBarra(evento) {
     if (evento) evento.preventDefault();
     const barra = document.getElementById('buscar-barra');
     const texto = barra.value.trim();
@@ -42,7 +51,7 @@ const DIAS_RECIENTES_VEH = 30;
 
 const esEscritorioVeh = () => window.matchMedia('(min-width: 901px)').matches;
 
-function iniciarVistaVehiculos() {
+export function iniciarVistaVehiculos() {
     document.getElementById('veh-layout').classList.remove('con-detalle');
     cargarResumenVehiculos();
 }
@@ -101,7 +110,7 @@ function listaVisibleVehiculos(filtro = filtroVehiculos) {
     return base;
 }
 
-function filtrarVehiculos(filtro) {
+export function filtrarVehiculos(filtro) {
     filtroVehiculos = filtro;
     pintarListaVehiculos();
 }
@@ -162,13 +171,13 @@ function pintarDetalleVacio() {
 }
 
 // En el celular: vuelve de la ficha a la lista
-function mostrarBusquedaVehiculos() {
+export function mostrarBusquedaVehiculos() {
     document.getElementById('veh-layout').classList.remove('con-detalle');
     document.getElementById('vehiculos-busqueda').scrollIntoView?.({ block: 'start' });
 }
 
 // Busca mientras se escribe, sin disparar una consulta por cada tecla
-function buscarVehiculosDiferido() {
+export function buscarVehiculosDiferido() {
     clearTimeout(temporizadorBusquedaVehiculo);
     temporizadorBusquedaVehiculo = setTimeout(buscarVehiculos, 300);
 }
@@ -196,7 +205,7 @@ async function buscarVehiculos() {
 }
 
 // Se puede abrir desde la lista, desde una tarjeta de vehículo o desde el dashboard
-async function abrirFichaVehiculo(placa) {
+export async function abrirFichaVehiculo(placa) {
     placaActivaVehiculos = placa;
     if (document.getElementById('vista-vehiculos').style.display === 'none') {
         cambiarVista('vista-vehiculos', false);
@@ -224,20 +233,20 @@ async function abrirFichaVehiculo(placa) {
 }
 
 // "Registrar vehículo": los registros entran por Geor IA, así que lleva al chat listo para escribir
-function registrarVehiculoDesdeVista() {
+export function registrarVehiculoDesdeVista() {
     cambiarVista('vista-chat');
     const input = document.getElementById('texto_reporte');
     if (input) setTimeout(() => input.focus(), 50);
 }
 
 // "Nueva orden" / "Actualizar orden": abre Geor IA con la placa ya puesta como contexto
-function nuevaOrdenVehiculo(placa, modelo, cliente) {
+export function nuevaOrdenVehiculo(placa, modelo, cliente) {
     cambiarVista('vista-chat');
     setTimeout(() => usarPlaca(placa, { vehiculo: placa, modelo, cliente }), 50);
 }
 
 // Muestra (u oculta) el historial completo; si se pasa una orden, baja hasta ella
-function verHistorialVehiculo(idOrden = null) {
+export function verHistorialVehiculo(idOrden = null) {
     const bloque = document.getElementById('veh-historial-completo');
     if (!bloque) return;
     const mostrar = idOrden !== null || bloque.hidden;
@@ -394,7 +403,12 @@ function ordenHistorialHTML(o) {
     </article>`;
 }
 
-function descargarOrdenFicha(id) {
+export function descargarOrdenFicha(id) {
     const orden = ordenesFichaActual[id];
     if (orden) generarImagenFactura(orden);
+}
+
+// Al cerrar sesión se olvida la búsqueda y la ficha abierta
+export function reiniciarBusquedaVehiculos() {
+    vehiculosResumen = null; resultadosBusquedaVeh = null; placaActivaVehiculos = null;
 }

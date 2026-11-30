@@ -1,14 +1,21 @@
 // ==============================================================================
 // admin/navegacion.js
 // Navegación entre secciones y menú del panel.
-// Panel de administración (admin.html). Los archivos comparten el ámbito
-// global y se cargan en el orden indicado en admin.html.
+// Módulo del panel de administración (admin.html): importa lo que usa de
+// otros archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { elModal } from './modal.js';
+import { cargarColaIA } from './monitor-ia.js';
+import { cargarVistaPlanes } from './planes.js';
+import { cargarResumen } from './resumen.js';
+import { abrirFicha360, cargarTalleres, cerrarVista360, tallerAbierto, tomarFichaPendiente } from './talleres.js';
+import { prefiereMenosMovimiento } from './tema.js';
 
 // ==========================================================================
 // NAVEGACIÓN ENTRE SECCIONES
 // ==========================================================================
-function toggleMenu(forzarAbierto) {
+export function toggleMenu(forzarAbierto) {
     // En escritorio la navegación siempre está visible; en el celular es un cajón
     const menu = elModal('menu-lateral');
     const abrir = typeof forzarAbierto === 'boolean' ? forzarAbierto : !menu.classList.contains('abierto');
@@ -17,14 +24,14 @@ function toggleMenu(forzarAbierto) {
 }
 
 // Vuelve a disparar la animación de entrada de la sección
-function reanimar(el) {
+export function reanimar(el) {
     if (!el || prefiereMenosMovimiento()) return;
     el.classList.remove('vista-entra');
     void el.offsetWidth;
     el.classList.add('vista-entra');
 }
 
-function cambiarSeccion(id) {
+export function cambiarSeccion(id) {
     document.querySelectorAll('.adm-seccion').forEach(s => s.hidden = s.id !== id);
     document.querySelectorAll('[data-seccion]').forEach(b => {
         if (b.dataset.seccion === id) b.setAttribute('aria-current', 'page');
@@ -39,7 +46,8 @@ function cambiarSeccion(id) {
     else if (id === 'sec-talleres') {
         cerrarVista360();
         cargarTalleres();
-        if (fichaPendiente) { const f = fichaPendiente; fichaPendiente = null; abrirFicha360(f); }
+        const pendiente = tomarFichaPendiente();
+        if (pendiente) abrirFicha360(pendiente);
         else if (tallerAbierto) abrirFicha360(tallerAbierto, { desdeLista: true, mostrar: false });
     }
     else if (id === 'sec-planes') cargarVistaPlanes();

@@ -1,8 +1,8 @@
 // ==============================================================================
 // admin/planes-datos.js
 // Planes y módulos: datos compartidos (planes y catálogo de módulos).
-// Panel de administración (admin.html). Los archivos comparten el ámbito
-// global y se cargan en el orden indicado en admin.html.
+// Módulo del panel de administración (admin.html): importa lo que usa de
+// otros archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
 
 // ==========================================================================
@@ -11,31 +11,31 @@
 //   quitado solo a ese taller (con fecha de fin opcional, ej. prueba gratis).
 //   El backend valida todo (dependencias, fechas); aquí solo se ayuda.
 // ==========================================================================
-let planesCache = [];
-let catalogoModulos = [];
+export let planesCache = [];
+export let catalogoModulos = [];
 
 // Escapa texto para meterlo en HTML (nombres de talleres, notas, etc.)
-function esc(v) {
+export function esc(v) {
     return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-function cabeceraAdmin(json = false) {
+export function cabeceraAdmin(json = false) {
     const h = { 'Authorization': `Bearer ${localStorage.getItem("admin_token")}` };
     if (json) h['Content-Type'] = 'application/json';
     return h;
 }
 
-function nombrePlan(codigo) {
+export function nombrePlan(codigo) {
     const p = planesCache.find(x => x.codigo === codigo);
     return p ? p.nombre : codigo;
 }
 
-function nombreModulo(clave) {
+export function nombreModulo(clave) {
     const m = catalogoModulos.find(x => x.clave === clave);
     return m ? m.nombre : clave;
 }
 
-async function cargarPlanes() {
+export async function cargarPlanes() {
     try {
         const res = await fetch("/admin/planes", { headers: cabeceraAdmin() });
         const data = await res.json().catch(() => ({}));
@@ -49,7 +49,7 @@ async function cargarPlanes() {
     }
 }
 
-function llenarSelectPlanes() {
+export function llenarSelectPlanes() {
     const sel = document.getElementById("nuevo_plan_codigo");
     if (!sel) return;
     if (!planesCache.length) {
@@ -59,4 +59,13 @@ function llenarSelectPlanes() {
     sel.innerHTML = planesCache.map(p => `<option value="${esc(p.codigo)}">Plan ${esc(p.nombre)}</option>`).join('');
     // Por defecto el plan más completo (el último)
     sel.value = planesCache[planesCache.length - 1].codigo;
+}
+
+// Los datos compartidos solo se cambian con estas funciones
+export function fijarPlanesCache(planes) {
+    planesCache = planes;
+}
+
+export function fijarCatalogoModulos(modulos) {
+    catalogoModulos = modulos;
 }

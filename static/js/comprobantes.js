@@ -1,9 +1,11 @@
 // ==============================================================================
 // comprobantes.js
 // Plantilla de la orden de trabajo y generación de imágenes/comprobantes PNG.
-// Parte de la app principal (index.html). Todos los archivos comparten el
-// ámbito global y se cargan en el orden indicado en index.html.
+// Módulo de la app principal (index.html): importa lo que usa de otros
+// archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { escaparHTML } from './modal-aviso.js';
 
 /// ==============================================================================
 // FUNCIÓN MAESTRA PARA LLENAR LA PLANTILLA (Evita código duplicado)
@@ -147,7 +149,7 @@ function llenarPlantillaOrden(datos) {
 // ==========================================================================
 // GENERADOR DE IMÁGENES (Chat IA)
 // ==========================================================================
-async function generarImagenFactura(orden) {
+export async function generarImagenFactura(orden) {
     llenarPlantillaOrden(orden); // <-- Llama a la función maestra
 
     const plantilla = document.getElementById('plantilla-orden');
@@ -176,7 +178,7 @@ async function generarImagenFactura(orden) {
 // ==============================================================================
 // GENERADOR DE COMPROBANTES PNG (Botón en la Tarjeta)
 // ==============================================================================
-async function generarComprobantePNG(vehiculoJson) {
+export async function generarComprobantePNG(vehiculoJson) {
     try {
         const reparacion = typeof vehiculoJson === 'string' ? JSON.parse(vehiculoJson) : vehiculoJson;
         

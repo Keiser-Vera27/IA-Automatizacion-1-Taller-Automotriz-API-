@@ -1,9 +1,16 @@
 // ==============================================================================
 // catalogo-servicios.js
 // Catálogo de servicios, materiales por servicio (kits) y garantías del taller.
-// Parte de la app principal (index.html). Todos los archivos comparten el
-// ámbito global y se cargan en el orden indicado en index.html.
+// Módulo de la app principal (index.html): importa lo que usa de otros
+// archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { mostrarNotificacion } from './chat-geor.js';
+import { dinero } from './cuadre-caja.js';
+import { cerrarModal, escaparHTML, mostrarModal } from './modal-aviso.js';
+import { normalizarTexto, ponerTexto } from './panel-vehiculos.js';
+import { aplicarModulos } from './sesion-y-modulos.js';
+import { animarCifras } from './tema-y-movimiento.js';
 
 // ==========================================================================
 // CATÁLOGO DE SERVICIOS
@@ -11,9 +18,9 @@
 // ==============================================================================
 // MATERIALES POR SERVICIO (kits): editor en el catálogo y vistas en órdenes
 // ==============================================================================
-let opcionesInventarioCache = null;
+export let opcionesInventarioCache = null;
 
-async function obtenerOpcionesInventario() {
+export async function obtenerOpcionesInventario() {
     if (opcionesInventarioCache) return opcionesInventarioCache;
     const res = await fetch('/inventario/opciones', { headers: cabeceraAuth() });
     const data = await res.json().catch(() => ({}));
@@ -23,7 +30,7 @@ async function obtenerOpcionesInventario() {
 
 // Lista de materiales (ventanas de cierre y tarjetas). 'items' con codigo,
 // nombre, cantidad, precio_unitario, incluido.
-function listaMaterialesHTML(items, avisos = []) {
+export function listaMaterialesHTML(items, avisos = []) {
     const e = escaparHTML;
     if ((!items || !items.length) && (!avisos || !avisos.length)) return '';
     const filas = (items || []).map(m => `<li>${Number(m.cantidad)} × ${e(m.nombre || m.codigo)} <span class="sub">(${e(m.codigo)})</span>
@@ -35,7 +42,7 @@ function listaMaterialesHTML(items, avisos = []) {
 }
 
 // Editor de materiales de un servicio del catálogo
-async function abrirMaterialesServicio(servicioId) {
+export async function abrirMaterialesServicio(servicioId) {
     const overlay = document.getElementById('modal-aviso');
     const e = escaparHTML;
     let data;
@@ -132,14 +139,14 @@ async function abrirMaterialesServicio(servicioId) {
     setTimeout(() => formulario.querySelector('[name=codigo]').focus(), 50);
 }
 
-async function quitarMaterialServicio(servicioId, materialId) {
+export async function quitarMaterialServicio(servicioId, materialId) {
     const res = await fetch(`/servicios/${encodeURIComponent(servicioId)}/materiales/${encodeURIComponent(materialId)}`,
                             { method: 'DELETE', headers: cabeceraAuth() });
     if (!res.ok) mostrarNotificacion("No se pudo quitar el material.", "warning");
     abrirMaterialesServicio(servicioId);
 }
 
-async function cambiarMaterialesIncluidos(servicioId, incluidos) {
+export async function cambiarMaterialesIncluidos(servicioId, incluidos) {
     const res = await fetch(`/servicios/${encodeURIComponent(servicioId)}/materiales-config`, {
         method: 'PATCH', headers: cabeceraAuth(true), body: JSON.stringify({ materiales_incluidos: incluidos })
     });
@@ -161,7 +168,7 @@ function textoGarantia(dias, km) {
     return partes.join(' o ');
 }
 
-function cabeceraAuth(json = false) {
+export function cabeceraAuth(json = false) {
     const h = { 'Authorization': `Bearer ${localStorage.getItem("taller_token")}` };
     if (json) h['Content-Type'] = 'application/json';
     return h;
@@ -169,7 +176,7 @@ function cabeceraAuth(json = false) {
 
 let serviciosCatalogo = [];   // última lista recibida de /servicios (se filtra en pantalla)
 
-async function cargarServicios() {
+export async function cargarServicios() {
     if (!localStorage.getItem("taller_token")) return;
     try {
         const res = await fetch("/servicios", { headers: cabeceraAuth() });
@@ -193,7 +200,7 @@ async function cargarServicios() {
 }
 
 // Cifras del catálogo y tabla (filtrada por el buscador de la vista)
-function pintarServicios() {
+export function pintarServicios() {
     const e = escaparHTML;
     const servicios = serviciosCatalogo;
     const conMateriales = servicios.filter(s => s.n_materiales).length;
@@ -262,7 +269,7 @@ function pintarServicios() {
 // en el celular abre el mismo formulario como hoja inferior
 const esCelularServicios = () => window.matchMedia('(max-width: 767px)').matches;
 
-function enfocarNuevoServicio() {
+export function enfocarNuevoServicio() {
     const input = document.getElementById('nuevo-servicio-nombre');
     if (!input) return;
     if (esCelularServicios()) { abrirHojaServicio(); return; }
@@ -276,16 +283,10 @@ function abrirHojaServicio() {
     setTimeout(() => document.getElementById('nuevo-servicio-nombre')?.focus(), 280);
 }
 
-function cerrarHojaServicio() {
+export function cerrarHojaServicio() {
     document.getElementById('vista-servicios')?.classList.remove('hoja-abierta');
     document.body.classList.remove('sin-desplazamiento');
 }
-
-// Escape cierra la hoja; al pasar a escritorio también se cierra
-document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && document.getElementById('vista-servicios')?.classList.contains('hoja-abierta')) cerrarHojaServicio();
-});
-window.matchMedia('(max-width: 767px)').addEventListener?.('change', ev => { if (!ev.matches) cerrarHojaServicio(); });
 
 // Lee un número entero opcional de un input (vacío -> null)
 function enteroOpcional(id) {
@@ -293,7 +294,7 @@ function enteroOpcional(id) {
     return v === '' ? null : Math.max(0, parseInt(v, 10));
 }
 
-async function guardarServicio() {
+export async function guardarServicio() {
     const nombre = document.getElementById('nuevo-servicio-nombre').value.trim();
     const precio = document.getElementById('nuevo-servicio-precio').value;
     if (!nombre || precio === '' || isNaN(parseFloat(precio))) {
@@ -326,7 +327,7 @@ async function guardarServicio() {
 }
 
 // Pide confirmación en el modal (en lugar del confirm() del navegador) y luego elimina
-function eliminarServicio(id) {
+export function eliminarServicio(id) {
     const sv = serviciosCatalogo.find(x => String(x.id) === String(id));
     const overlay = document.getElementById('modal-aviso');
     mostrarModal({ tipo: 'warning', titulo: 'Eliminar servicio',
@@ -400,7 +401,7 @@ function abrirModalGarantia({ titulo, descripcion, dias, km, permitirVacio, alGu
     setTimeout(() => formulario.querySelector('input').focus(), 50);
 }
 
-function editarGarantiaTaller() {
+export function editarGarantiaTaller() {
     abrirModalGarantia({
         titulo: 'Garantía por defecto del taller',
         descripcion: 'Se aplica a todos los servicios que no tienen una garantía propia. Solo afecta a los trabajos que se cierren desde ahora.',
@@ -415,7 +416,7 @@ function editarGarantiaTaller() {
     });
 }
 
-function editarGarantiaServicio(id, nombre, dias, km) {
+export function editarGarantiaServicio(id, nombre, dias, km) {
     abrirModalGarantia({
         titulo: 'Garantía del servicio',
         descripcion: `<div class="resumen-orden">${escaparHTML(nombre)}</div>Déjalo vacío para usar la garantía por defecto del taller (${textoGarantia(garantiaTallerActual.dias, garantiaTallerActual.km)}).`,
@@ -431,4 +432,16 @@ function editarGarantiaServicio(id, nombre, dias, km) {
             cargarServicios();
         }
     });
+}
+
+
+// Eventos de este archivo: se registran cuando main.js llama a iniciar(),
+// en el mismo orden que antes.
+export function iniciar() {
+    // Escape cierra la hoja; al pasar a escritorio también se cierra
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && document.getElementById('vista-servicios')?.classList.contains('hoja-abierta')) cerrarHojaServicio();
+    });
+
+    window.matchMedia('(max-width: 767px)').addEventListener?.('change', ev => { if (!ev.matches) cerrarHojaServicio(); });
 }

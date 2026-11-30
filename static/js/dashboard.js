@@ -1,9 +1,16 @@
 // ==============================================================================
 // dashboard.js
 // Dashboard analítico del taller (indicadores y gráfico de tendencia).
-// Parte de la app principal (index.html). Todos los archivos comparten el
-// ámbito global y se cargan en el orden indicado en index.html.
+// Módulo de la app principal (index.html): importa lo que usa de otros
+// archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { cabeceraAuth } from './catalogo-servicios.js';
+import { mostrarNotificacion } from './chat-geor.js';
+import { dinero } from './cuadre-caja.js';
+import { escaparHTML, mostrarModal } from './modal-aviso.js';
+import { animarCifras } from './tema-y-movimiento.js';
+import { isoLocal } from './utilidades.js';
 
 // ==========================================================================
 // DASHBOARD ANALÍTICO
@@ -12,12 +19,9 @@
 // inventario). Todo obedece al filtro de período de arriba.
 // ==========================================================================
 let chartTendencia = null;
-let ultimoDashboard = null;           // para redibujar al cambiar el tema
+export let ultimoDashboard = null;           // para redibujar al cambiar el tema
 
 // Fechas en hora local (el navegador del taller está en Ecuador)
-function isoLocal(d) {
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 
 function rangoDashboard(clave) {
     const hoy = new Date();
@@ -38,7 +42,7 @@ function rangoDashboard(clave) {
     }
 }
 
-function seleccionarRangoDashboard(boton) {
+export function seleccionarRangoDashboard(boton) {
     document.querySelectorAll('.dash-filtros > .dash-chip').forEach(b => b.classList.toggle('activo', b === boton));
     const propio = boton.dataset.rango === 'propio';
     document.getElementById('dash-rango-propio').hidden = !propio;
@@ -53,7 +57,7 @@ function seleccionarRangoDashboard(boton) {
     cargarDatosDashboard();
 }
 
-async function cargarDatosDashboard() {
+export async function cargarDatosDashboard() {
     const token = localStorage.getItem("taller_token");
     if (!token) return;
     const activo = document.querySelector('.dash-filtros > .dash-chip.activo');
@@ -135,7 +139,7 @@ function renderKpis(d) {
 // en celular (sin mouse) se muestra al tocarlo
 const ICONO_AYUDA = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6.2 6.2a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="11.6" r=".85" fill="currentColor"/></svg>';
 
-function mostrarAyudaKpi(boton) {
+export function mostrarAyudaKpi(boton) {
     const etiqueta = boton.parentElement.firstChild.textContent.trim();
     mostrarModal({ tipo: 'info', titulo: etiqueta, mensaje: escaparHTML(boton.title) });
 }
@@ -165,7 +169,7 @@ function colorVar(nombre) {
     return getComputedStyle(document.documentElement).getPropertyValue(nombre).trim();
 }
 
-function renderTendencia(d) {
+export function renderTendencia(d) {
     const s = d.serie;
     const lienzo = document.getElementById('graficoTendencia');
     const vacio = document.getElementById('dash-tendencia-vacia');
@@ -275,7 +279,7 @@ function renderTablaTendencia(d) {
             <th style="text-align:right;">${escaparHTML(etiquetaPeriodoAnterior(d))}</th></tr></thead><tbody>${filas}</tbody></table>`;
 }
 
-function alternarTablaTendencia() {
+export function alternarTablaTendencia() {
     const tabla = document.getElementById('dash-tabla-tendencia');
     tabla.hidden = !tabla.hidden;
     document.getElementById('dash-btn-tabla').textContent = tabla.hidden ? 'Ver como tabla' : 'Ocultar tabla';

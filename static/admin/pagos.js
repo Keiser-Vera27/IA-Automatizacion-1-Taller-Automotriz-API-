@@ -1,9 +1,14 @@
 // ==============================================================================
 // admin/pagos.js
 // Registrar pagos de la suscripción de un taller.
-// Panel de administración (admin.html). Los archivos comparten el ámbito
-// global y se cargan en el orden indicado en admin.html.
+// Módulo del panel de administración (admin.html): importa lo que usa de
+// otros archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { abrirModal, elModal, mostrarAviso, showToast } from './modal.js';
+import { cabeceraAdmin, esc, planesCache } from './planes-datos.js';
+import { cargarResumen, dinero, fechaCorta, hoyISO, ultimoResumen } from './resumen.js';
+import { cargarTalleres } from './talleres.js';
 
 // ==========================================================================
 // REGISTRAR PAGO
@@ -38,12 +43,12 @@ async function obtenerTalleresParaPago() {
     });
 }
 
-function precioDe(taller, periodo) {
+export function precioDe(taller, periodo) {
     const plan = planesCache.find(p => p.codigo === taller.plan_codigo);
     return plan ? Number(plan[`precio_${periodo}`] || 0) : (periodo === taller.periodo ? taller.precio : 0);
 }
 
-async function modalRegistrarPago(tallerId = null) {
+export async function modalRegistrarPago(tallerId = null) {
     try { talleresParaPago = await obtenerTalleresParaPago(); }
     catch { mostrarAviso('No se pudo cargar la lista de talleres.', 'error'); return; }
     if (!talleresParaPago.length) { mostrarAviso('Primero registra un taller.', 'info'); return; }
@@ -81,7 +86,7 @@ async function modalRegistrarPago(tallerId = null) {
 }
 
 // Rellena monto sugerido, periodo y fecha de cobertura según el taller elegido
-function actualizarFormularioPago(cambioTaller) {
+export function actualizarFormularioPago(cambioTaller) {
     const t = talleresParaPago.find(x => String(x.id) === elModal('pago-taller').value);
     if (!t) return;
     const selPeriodo = elModal('pago-periodo');

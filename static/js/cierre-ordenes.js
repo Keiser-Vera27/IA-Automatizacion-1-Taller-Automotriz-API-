@@ -1,9 +1,19 @@
 // ==============================================================================
 // cierre-ordenes.js
 // Cierre de órdenes: resumen de trabajos, confirmación de cierre y reabrir.
-// Parte de la app principal (index.html). Todos los archivos comparten el
-// ámbito global y se cargan en el orden indicado en index.html.
+// Módulo de la app principal (index.html): importa lo que usa de otros
+// archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { cabeceraAuth, listaMaterialesHTML } from './catalogo-servicios.js';
+import { agregarMensajeUsuario, estadoConexionGeor, mostrarNotificacion, quitarContextoPlaca, recordarMensajeUsuario } from './chat-geor.js';
+import { generarImagenFactura } from './comprobantes.js';
+import { cargarCuadreCaja, dinero, refrescarCuadrePronto } from './cuadre-caja.js';
+import { avisoPendientesCierreHTML, mostrarFormularioFaltantes } from './datos-faltantes.js';
+import { cerrarModal, escaparHTML, mostrarModal } from './modal-aviso.js';
+import { mostrarOrdenesDelDia } from './ordenes-del-dia.js';
+import { avisoGarantiaHTML, cargarVehiculosPendientes } from './panel-vehiculos.js';
+import { cerrarSesion } from './sesion-y-modulos.js';
 
 // ==============================================================================
 // CIERRE DE ÓRDENES: resumen de trabajos, confirmación y reabrir
@@ -12,7 +22,7 @@
 // Tabla con los trabajos de la orden y el total (se usa en las ventanas de cierre).
 // editable = true: los precios de lo que agrega ESTE mensaje se pueden corregir
 // (ej. la IA no tomó un descuento) y el total se recalcula en vivo.
-function resumenTrabajosHTML(ctx, editable = false) {
+export function resumenTrabajosHTML(ctx, editable = false) {
     if (editable) return resumenEditableHTML(ctx);
     const e = escaparHTML;
     const trabajos = ctx.trabajos || [];
@@ -71,7 +81,7 @@ function resumenEditableHTML(ctx) {
 }
 
 // Recalcula el total en vivo al editar un precio (misma regla que el backend)
-function activarPreciosEditables(ctx) {
+export function activarPreciosEditables(ctx) {
     const inputs = document.querySelectorAll('#modal-mensaje .precio-editable');
     if (!inputs.length) return;
     // Parte fija: lo que no se puede editar y sí se cobra
@@ -100,7 +110,7 @@ function activarPreciosEditables(ctx) {
 
 // Precios corregidos en la ventana (solo los que cambiaron).
 // Devuelve null si no cambió nada y false si hay un valor inválido.
-function leerPreciosEditados() {
+export function leerPreciosEditados() {
     const precios = { repuestos: {}, trabajos: {} };
     let valido = true, hayCambios = false;
     document.querySelectorAll('#modal-mensaje .precio-editable').forEach(i => {
@@ -159,7 +169,7 @@ function mostrarConfirmacionCierre(data) {
     setTimeout(() => btnOk.focus(), 50);
 }
 
-function cancelarConfirmacionCierre() {
+export function cancelarConfirmacionCierre() {
     const overlay = document.getElementById('modal-aviso');
     overlay.dataset.modo = '';
     document.getElementById('modal-btn-cancelar').textContent = 'Cancelar';
@@ -190,7 +200,7 @@ async function enviarDecisionCierre(borrador, decision) {
 }
 
 // Lista de trabajos en la tarjeta de un vehículo pendiente
-function trabajosTarjetaHTML(v) {
+export function trabajosTarjetaHTML(v) {
     const trabajos = Array.isArray(v.trabajos) ? v.trabajos.filter(t => t && t.descripcion) : [];
     const materiales = listaMaterialesHTML((v.reparacion_detalles || []).map(d => ({
         codigo: d.inventario?.codigo || '', nombre: d.inventario?.nombre || '', cantidad: d.cantidad,
@@ -204,7 +214,7 @@ function trabajosTarjetaHTML(v) {
 }
 
 // Punto 5: reabrir una orden cerrada hoy por error
-function abrirReabrirOrden(boton) {
+export function abrirReabrirOrden(boton) {
     const { id, placa } = boton.dataset;
     const overlay = document.getElementById('modal-aviso');
     mostrarModal({ tipo: 'warning', titulo: 'Reabrir orden' });
@@ -246,7 +256,7 @@ function abrirReabrirOrden(boton) {
 }
 
 // Maneja la respuesta de /procesar-mensaje (envío normal o confirmación del modal)
-async function manejarRespuestaRegistro(res, data, desdeModal, decisionCierre = null) {
+export async function manejarRespuestaRegistro(res, data, desdeModal, decisionCierre = null) {
     const inputTexto = document.getElementById('texto_reporte');
 
     if (!res.ok) {
@@ -328,7 +338,7 @@ async function manejarRespuestaRegistro(res, data, desdeModal, decisionCierre = 
 }
 
 // Función unificada: Envía reportes o consultas analíticas
-async function enviarReporte() {
+export async function enviarReporte() {
     const inputTexto = document.getElementById('texto_reporte');
     const texto = inputTexto.value;
     const token = localStorage.getItem("taller_token");
@@ -346,7 +356,7 @@ async function enviarReporte() {
 
     // El mensaje queda en la conversación; el vehículo del contexto ya va escrito en el texto
     agregarMensajeUsuario(texto.trim());
-    ultimoMensajeUsuario = texto;
+    recordarMensajeUsuario(texto);
     quitarContextoPlaca();
 
     try {
@@ -373,7 +383,7 @@ async function enviarReporte() {
 }
 
 // Descarga de inventario
-async function descargarInventario() {
+export async function descargarInventario() {
     const token = localStorage.getItem("taller_token");
     try {
         mostrarNotificacion("Generando formato de auditoria de inventario...", "info");
@@ -403,7 +413,7 @@ async function descargarInventario() {
 
 // Descarga la plantilla oficial de inventario (encabezados correctos,
 // validaciones y hoja de instrucciones) generada por el backend.
-async function descargarPlantillaInventario() {
+export async function descargarPlantillaInventario() {
     const token = localStorage.getItem("taller_token");
     try {
         const response = await fetch('/plantilla-inventario', {
@@ -437,6 +447,6 @@ async function descargarPlantillaInventario() {
 }
 
 // Importación masiva de inventario (abre el selector de archivo)
-function abrirSelectorInventario() {
+export function abrirSelectorInventario() {
     document.getElementById('input-excel-inventario').click();
 }

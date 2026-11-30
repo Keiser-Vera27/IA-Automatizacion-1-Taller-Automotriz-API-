@@ -1,9 +1,13 @@
 // ==============================================================================
 // admin/resumen.js
 // Resumen: ingresos por mes y plan, próximos cobros, salud de talleres y alertas.
-// Panel de administración (admin.html). Los archivos comparten el ámbito
-// global y se cargan en el orden indicado en admin.html.
+// Módulo del panel de administración (admin.html): importa lo que usa de
+// otros archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { elModal } from './modal.js';
+import { cabeceraAdmin, esc } from './planes-datos.js';
+import { modalNuevoTaller } from './talleres.js';
 
 // ==========================================================================
 // RESUMEN
@@ -11,35 +15,35 @@
 //   salud de cada taller y alertas. Datos: /admin/resumen + /admin/dashboard-metrics.
 // ==========================================================================
 let periodoIngresos = 6;          // 6, 12 o 0 (todo)
-let ultimoResumen = null;         // última respuesta de /admin/resumen
+export let ultimoResumen = null;         // última respuesta de /admin/resumen
 const MIGRACION_PAGOS = 'sql/2026-11-27_pagos_talleres.sql';
 
 // Colores de los planes en el gráfico: el de más ingreso, lima brillante
 const COLORES_PLAN = ['#B8F35B', '#5E8F2A', '#8FCB45', '#3F6B1C', '#D7F99E'];
 let colorPorPlan = {};
 
-const dinero = v => '$' + Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+export const dinero = v => '$' + Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 // "2026-11-29" -> "29 nov 2026" (sin desfase de zona horaria)
-function fechaCorta(iso) {
+export function fechaCorta(iso) {
     if (!iso) return 'Sin fecha';
     const [a, m, d] = String(iso).slice(0, 10).split('-').map(Number);
     return a && m && d ? `${d} ${MESES_CORTOS[m - 1]} ${a}` : String(iso);
 }
 // Iniciales sin artículos ni preposiciones: "Lubricadora El Pana" -> "LP"
 const PALABRAS_VACIAS = new Set(['el', 'la', 'los', 'las', 'de', 'del', 'y', 'e']);
-const iniciales = nombre => {
+export const iniciales = nombre => {
     const palabras = String(nombre || '?').split(/\s+/).filter(Boolean);
     const utiles = palabras.filter(p => !PALABRAS_VACIAS.has(p.toLowerCase()));
     return (utiles.length ? utiles : palabras).slice(0, 2).map(p => p[0]).join('').toUpperCase();
 };
-const hoyISO = () => {
+export const hoyISO = () => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
 // "hace 4 min", "hace 3 días"... a partir de un timestamp UTC
-function haceCuanto(ts) {
+export function haceCuanto(ts) {
     if (!ts) return 'Sin actividad';
     const t = new Date(String(ts).replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(ts) ? '' : 'Z'));
     const min = Math.max(0, Math.round((Date.now() - t) / 60000));
@@ -50,7 +54,7 @@ function haceCuanto(ts) {
     return `Hace ${d} día${d === 1 ? '' : 's'}`;
 }
 
-async function cargarResumen() {
+export async function cargarResumen() {
     const fecha = new Date().toLocaleDateString('es-EC', { weekday: 'long', day: 'numeric', month: 'long' });
     elModal('res-fecha').textContent = `${fecha.charAt(0).toUpperCase() + fecha.slice(1)}. Cómo va la plataforma hoy.`;
     cargarDashboard();   // estado del sistema y alertas (en paralelo)
@@ -65,7 +69,7 @@ async function cargarResumen() {
     }
 }
 
-function elegirPeriodoIngresos(meses) {
+export function elegirPeriodoIngresos(meses) {
     periodoIngresos = meses;
     document.querySelectorAll('.res-segmentos button').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.meses) === meses)));
     cargarResumen();
@@ -163,7 +167,7 @@ function pintarResumen(r) {
 }
 
 // Mini curva de uso semanal (órdenes registradas) dentro de la tabla
-function minigrafico(valores, clase) {
+export function minigrafico(valores, clase) {
     const W = 104, H = 28, max = Math.max(...valores, 1);
     const pts = valores.map((v, i) => `${(i * W / (valores.length - 1)).toFixed(1)},${(H - 3 - v / max * (H - 6)).toFixed(1)}`).join(' ');
     const total = valores.reduce((a, b) => a + b, 0);
@@ -192,7 +196,7 @@ function pintarAnillos(planes, mrr) {
 
 // ---- Estado del sistema y alertas (endpoint anterior, se mantiene) ----
 let alertasSistema = [];
-async function cargarDashboard() {
+export async function cargarDashboard() {
     try {
         const res = await fetch("/admin/dashboard-metrics", { headers: cabeceraAdmin() });
         if (!res.ok) throw new Error();
@@ -237,7 +241,7 @@ function pintarAlertas() {
 }
 
 // ---- Menú de acciones de una fila ----
-function abrirMenuTaller(evento, id) {
+export function abrirMenuTaller(evento, id) {
     evento.stopPropagation();
     const menu = elModal('res-menu');
     const boton = evento.currentTarget;
@@ -254,14 +258,27 @@ function abrirMenuTaller(evento, id) {
     menu.dataset.abierto = String(Date.now());
     menu.querySelector('button').focus({ preventScroll: true });
 }
-function cerrarMenuTaller() { elModal('res-menu').hidden = true; }
-document.addEventListener('click', e => { if (!e.target.closest('#res-menu')) cerrarMenuTaller(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarMenuTaller(); });
-// Al desplazarse la página el menú queda fuera de lugar: se cierra
-// (salvo el desplazamiento que el propio clic pueda provocar al abrirlo)
-window.addEventListener('scroll', () => {
-    const menu = elModal('res-menu');
-    if (!menu.hidden && Date.now() - Number(menu.dataset.abierto || 0) > 250) cerrarMenuTaller();
-}, { passive: true });
+export function cerrarMenuTaller() { elModal('res-menu').hidden = true; }
 
-function irARegistrarTaller() { modalNuevoTaller(); }
+export function irARegistrarTaller() { modalNuevoTaller(); }
+
+// Otros archivos actualizan o invalidan el resumen guardado con esta función
+export function fijarUltimoResumen(valor) {
+    ultimoResumen = valor;
+}
+
+
+// Eventos de este archivo: se registran cuando main.js llama a iniciar(),
+// en el mismo orden que antes.
+export function iniciar() {
+    document.addEventListener('click', e => { if (!e.target.closest('#res-menu')) cerrarMenuTaller(); });
+
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarMenuTaller(); });
+
+    // Al desplazarse la página el menú queda fuera de lugar: se cierra
+    // (salvo el desplazamiento que el propio clic pueda provocar al abrirlo)
+    window.addEventListener('scroll', () => {
+        const menu = elModal('res-menu');
+        if (!menu.hidden && Date.now() - Number(menu.dataset.abierto || 0) > 250) cerrarMenuTaller();
+    }, { passive: true });
+}

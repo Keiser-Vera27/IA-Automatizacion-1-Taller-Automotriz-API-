@@ -1,14 +1,20 @@
 // ==============================================================================
 // navegacion.js
 // Navegación entre vistas y menú hamburguesa.
-// Parte de la app principal (index.html). Todos los archivos comparten el
-// ámbito global y se cargan en el orden indicado en index.html.
+// Módulo de la app principal (index.html): importa lo que usa de otros
+// archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { cargarServicios } from './catalogo-servicios.js';
+import { cargarDatosDashboard } from './dashboard.js';
+import { iniciarVistaGarantias } from './garantias.js';
+import { reanimar } from './tema-y-movimiento.js';
+import { iniciarVistaVehiculos } from './vehiculos-clientes.js';
 
 // ==========================================================================
 // NAVEGACIÓN Y MENÚ HAMBURGUESA
 // ==========================================================================
-function toggleMenu(forzarAbierto) {
+export function toggleMenu(forzarAbierto) {
     // En escritorio la navegación siempre está visible; en el celular es un cajón
     const menu = document.getElementById('menu-lateral');
     const fondo = document.querySelector('.nav-fondo');
@@ -19,10 +25,7 @@ function toggleMenu(forzarAbierto) {
 
 function cerrarMenu() { toggleMenu(false); }
 
-// Cerrar el cajón con Escape
-document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarMenu(); });
-
-function cambiarVista(idVista, desdeMenu = true) {
+export function cambiarVista(idVista, desdeMenu = true) {
     // Ocultar todas las vistas
     const vistas = document.querySelectorAll('.vista-app');
     vistas.forEach(vista => vista.style.display = 'none');
@@ -52,4 +55,12 @@ function cambiarVista(idVista, desdeMenu = true) {
     } else if (idVista === 'vista-vehiculos') {
         iniciarVistaVehiculos();
     }
+}
+
+
+// Eventos de este archivo: se registran cuando main.js llama a iniciar(),
+// en el mismo orden que antes.
+export function iniciar() {
+    // Cerrar el cajón con Escape
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarMenu(); });
 }

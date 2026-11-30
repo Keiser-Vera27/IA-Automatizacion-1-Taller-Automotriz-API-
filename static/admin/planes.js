@@ -1,9 +1,14 @@
 // ==============================================================================
 // admin/planes.js
 // Sección de planes: precios y módulos de cada plan.
-// Panel de administración (admin.html). Los archivos comparten el ámbito
-// global y se cargan en el orden indicado en admin.html.
+// Módulo del panel de administración (admin.html): importa lo que usa de
+// otros archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { cerrarModal, confirmarAccion, elModal, mostrarAviso } from './modal.js';
+import { cambiarSeccion } from './navegacion.js';
+import { cabeceraAdmin, cargarPlanes, catalogoModulos, esc, fijarPlanesCache, llenarSelectPlanes, nombreModulo, planesCache } from './planes-datos.js';
+import { dinero, fijarUltimoResumen, ultimoResumen } from './resumen.js';
 
 // ==========================================================================
 // PLANES Y MÓDULOS (sección)
@@ -17,13 +22,13 @@ async function estadisticasPlanes() {
     if (!ultimoResumen) {
         try {
             const res = await fetch('/admin/resumen?meses=6', { headers: cabeceraAdmin() });
-            if (res.ok) ultimoResumen = await res.json();
+            if (res.ok) fijarUltimoResumen(await res.json());
         } catch { /* sin estadísticas: las tarjetas funcionan igual */ }
     }
     return Object.fromEntries((ultimoResumen?.planes || []).map(p => [p.codigo, p]));
 }
 
-async function cargarVistaPlanes() {
+export async function cargarVistaPlanes() {
     const cont = elModal("lista-planes");
     cont.innerHTML = '<p class="res-vacio-chico">Cargando planes...</p>';
     const ok = await cargarPlanes();
@@ -80,7 +85,7 @@ function leerPlan(card) {
     };
 }
 
-function cambioEnPlan(el) { actualizarCardPlan(el.closest('.pla-card')); }
+export function cambioEnPlan(el) { actualizarCardPlan(el.closest('.pla-card')); }
 
 // Equivalente mensual, ahorro, conteo de módulos y botones según haya cambios
 function actualizarCardPlan(card) {
@@ -100,7 +105,7 @@ function actualizarCardPlan(card) {
     card.querySelectorAll('.pla-pie button').forEach(b => b.disabled = !cambiado);
 }
 
-function descartarPlan(btn) {
+export function descartarPlan(btn) {
     const card = btn.closest('.pla-card');
     const o = JSON.parse(card.dataset.original);
     card.querySelector('.inp-nombre').value = o.nombre;
@@ -110,7 +115,7 @@ function descartarPlan(btn) {
 }
 
 // Marcar un módulo marca sus requisitos; desmarcar un requisito desmarca a quien lo necesita
-function ajustarDependencias(check) {
+export function ajustarDependencias(check) {
     const card = check.closest('.pla-card');
     const marcar = (clave, v) => { const c = card.querySelector(`input[type=checkbox][value="${clave}"]`); if (c) c.checked = v; };
     const mod = catalogoModulos.find(m => m.clave === check.value);
@@ -118,7 +123,7 @@ function ajustarDependencias(check) {
     else catalogoModulos.filter(m => (m.requiere || []).includes(check.value)).forEach(m => marcar(m.clave, false));
 }
 
-async function guardarPlan(codigo, btn) {
+export async function guardarPlan(codigo, btn) {
     const card = btn.closest('.pla-card');
     const cuerpo = leerPlan(card);
     if (cuerpo.nombre.length < 2) { mostrarAviso('El nombre del plan debe tener al menos 2 letras.', 'error'); return; }
@@ -136,12 +141,12 @@ async function guardarPlan(codigo, btn) {
                 return;
             }
             // Lo guardado pasa a ser el nuevo punto de comparación
-            if (data.planes) planesCache = data.planes;
-            else planesCache = planesCache.map(p => p.codigo === codigo ? { ...p, ...cuerpo } : p);
+            if (data.planes) fijarPlanesCache(data.planes);
+            else fijarPlanesCache(planesCache.map(p => p.codigo === codigo ? { ...p, ...cuerpo } : p));
             card.dataset.original = JSON.stringify(cuerpo);
             actualizarCardPlan(card);
             llenarSelectPlanes();
-            ultimoResumen = null;   // el MRR esperado cambia con los precios
+            fijarUltimoResumen(null);   // el MRR esperado cambia con los precios
             mostrarAviso(`El plan ${cuerpo.nombre} quedó guardado y ya se aplica a sus talleres.`, "success", "Plan guardado");
         } catch {
             mostrarAviso("Error de conexión al servidor.", "error");

@@ -1,9 +1,15 @@
 // ==============================================================================
 // cuadre-caja.js
 // Cuadre de caja del día y tendencia de los últimos 7 días.
-// Parte de la app principal (index.html). Todos los archivos comparten el
-// ámbito global y se cargan en el orden indicado en index.html.
+// Módulo de la app principal (index.html): importa lo que usa de otros
+// archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { cabeceraAuth } from './catalogo-servicios.js';
+import { revisarAvisosCotizacion } from './cotizaciones.js';
+import { escaparHTML, mostrarModal } from './modal-aviso.js';
+import { ponerTexto } from './panel-vehiculos.js';
+import { isoLocal } from './utilidades.js';
 
 // ==============================================================================
 // CUADRE DE CAJA DEL DÍA: siempre visible y actualizado automáticamente
@@ -15,7 +21,7 @@ let cuadreYaMostrado = false;        // tras la 1.ª carga, los refrescos son si
 
 // Carga el cuadre. silencioso=true: no muestra "Calculando..." ni borra el
 // panel si falla (solo marca el estado en la esquina), para que no parpadee.
-async function cargarCuadreCaja(silencioso = false) {
+export async function cargarCuadreCaja(silencioso = false) {
     const token = localStorage.getItem("taller_token");
     const panel = document.getElementById('panel-cuadre-caja');
     if (!panel || !token || cuadreCargando) return;
@@ -51,7 +57,7 @@ async function cargarCuadreCaja(silencioso = false) {
 }
 
 // Arranca el refresco periódico (solo consulta si la pestaña está visible)
-function iniciarActualizacionCuadre() {
+export function iniciarActualizacionCuadre() {
     detenerActualizacionCuadre();
     cargarCuadreCaja();
     revisarAvisosCotizacion();
@@ -62,7 +68,7 @@ function iniciarActualizacionCuadre() {
     }, INTERVALO_CUADRE_MS);
 }
 
-function detenerActualizacionCuadre() {
+export function detenerActualizacionCuadre() {
     if (temporizadorCuadre) clearInterval(temporizadorCuadre);
     temporizadorCuadre = null;
     cuadreYaMostrado = false;
@@ -70,7 +76,7 @@ function detenerActualizacionCuadre() {
 
 // Los registros se procesan en segundo plano (cola de IA): refrescamos un par
 // de veces en los segundos siguientes para que el cuadre refleje el cambio.
-function refrescarCuadrePronto() {
+export function refrescarCuadrePronto() {
     [4000, 12000].forEach(ms => setTimeout(() => cargarCuadreCaja(true), ms));
 }
 
@@ -79,7 +85,7 @@ function refrescarCuadrePronto() {
 // aunque se descargue desde un celular.
 // 'panelId' permite descargar también el cuadre de un día pasado, que se arma
 // fuera de pantalla (ver descargarCierreDelDia).
-async function descargarCuadreCaja(panelId = 'panel-cuadre-caja') {
+export async function descargarCuadreCaja(panelId = 'panel-cuadre-caja') {
     const selector = `#${panelId} .panel-caja`;
     const tarjeta = document.querySelector(selector);
     const boton = panelId === 'panel-cuadre-caja' ? document.getElementById('btn-descargar-cuadre') : null;
@@ -138,7 +144,7 @@ async function descargarCuadreCaja(panelId = 'panel-cuadre-caja') {
 }
 
 // Formatea dinero: 1234.5 -> "$1,234.50"
-function dinero(valor) {
+export function dinero(valor) {
     return '$' + Number(valor || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
@@ -154,7 +160,7 @@ function fechaLarga(iso) {
     return isNaN(d) ? iso : d.toLocaleDateString('es-EC', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-function renderizarCuadreDeCaja(data, panelId = 'panel-cuadre-caja') {
+export function renderizarCuadreDeCaja(data, panelId = 'panel-cuadre-caja') {
     const panel = document.getElementById(panelId);
     if (!panel) return;
     const e = escaparHTML;  // todo texto que viene de la BD se escapa
@@ -482,7 +488,7 @@ async function pintarTendenciaCaja(totalHoy, panelId = 'panel-cuadre-caja') {
 }
 
 // Pestañas del detalle del cuadre: muestra una tabla a la vez
-function mostrarPestanaCuadre(boton) {
+export function mostrarPestanaCuadre(boton) {
     const lista = boton.closest('.pestanas');
     lista.querySelectorAll('[role="tab"]').forEach(t => {
         const activa = t === boton;
@@ -490,4 +496,9 @@ function mostrarPestanaCuadre(boton) {
         const panel = document.getElementById(t.getAttribute('aria-controls'));
         if (panel) panel.hidden = !activa;
     });
+}
+
+// Al cerrar sesión se olvida el historial de la caja
+export function reiniciarHistorialCaja() {
+    historialCaja = null;
 }

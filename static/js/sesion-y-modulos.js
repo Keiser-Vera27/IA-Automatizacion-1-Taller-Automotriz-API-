@@ -1,9 +1,18 @@
 // ==============================================================================
 // sesion-y-modulos.js
 // Sesión (iniciar/cerrar), datos del taller, módulos del plan y refresco al volver a la pestaña.
-// Parte de la app principal (index.html). Todos los archivos comparten el
-// ámbito global y se cargan en el orden indicado en index.html.
+// Módulo de la app principal (index.html): importa lo que usa de otros
+// archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { actualizarSaludo, iniciarConversacion, mostrarNotificacion, quitarContextoPlaca } from './chat-geor.js';
+import { enviarReporte } from './cierre-ordenes.js';
+import { cargarRankingAnual } from './comisiones.js';
+import { revisarAvisosCotizacion } from './cotizaciones.js';
+import { cargarCuadreCaja, detenerActualizacionCuadre, iniciarActualizacionCuadre, reiniciarHistorialCaja } from './cuadre-caja.js';
+import { cargarVehiculosPendientes, filtroEstadoActual, ponerTexto, reiniciarPanelVehiculos } from './panel-vehiculos.js';
+import { actualizarIconoTema } from './tema-y-movimiento.js';
+import { reiniciarBusquedaVehiculos } from './vehiculos-clientes.js';
 
 // ==========================================================================
 // MÓDULOS DEL PLAN: la página oculta lo que el plan del taller no incluye.
@@ -13,11 +22,11 @@
 let modulosTaller = null;      // null = aún no se sabe -> no se oculta nada
 let promesaModulos = null;     // se resuelve cuando ya se conocen los módulos
 
-function moduloActivo(clave) {
+export function moduloActivo(clave) {
     return !modulosTaller || modulosTaller.includes(clave);
 }
 
-function aplicarModulos() {
+export function aplicarModulos() {
     document.querySelectorAll('[data-modulo]').forEach(el =>
         el.classList.toggle('modulo-oculto', !moduloActivo(el.dataset.modulo)));
     const texto = document.getElementById('texto_reporte');
@@ -32,7 +41,7 @@ function aplicarModulos() {
 }
 
 // Las funciones de un módulo esperan a saber si está activo antes de pedir datos
-async function esperarModulos() {
+export async function esperarModulos() {
     try { await promesaModulos; } catch (e) { /* sin datos: se muestra todo */ }
 }
 
@@ -81,55 +90,8 @@ async function cargarDatosTaller() {
     }
 }
 
-// Validar sesión activa al cargar
-window.onload = function() {
-    actualizarIconoTema(document.documentElement.getAttribute("data-theme") || "dark");
-
-    const token = localStorage.getItem("taller_token");
-    if (token) {
-        document.getElementById("login-container").style.display = "none";
-        document.getElementById("app-container").style.display = "block";
-        
-        // Al ejecutarse estas funciones, si el token expiró, la app se cerrará sola
-        actualizarSaludo();
-        cargarVehiculosPendientes();
-        cargarBienvenidaTaller();
-        iniciarActualizacionCuadre();   // cuadre de caja siempre visible y en vivo
-        
-        // Carga segura del ranking para móviles
-        setTimeout(() => {
-            cargarRankingAnual();
-        }, 300);
-    }
-
-    const emailInput = document.getElementById("email_login");
-    const passwordInput = document.getElementById("password_login");
-
-    emailInput.addEventListener("keydown", function (e) {
-        if (e.key === "Enter") {
-            e.preventDefault();
-            iniciarSesion();
-        }
-    });
-
-    passwordInput.addEventListener("keydown", function (e) {
-        if (e.key === "Enter") {
-            e.preventDefault();
-            iniciarSesion();
-        }
-    });
-
-    const textoReporte = document.getElementById("texto_reporte");
-    textoReporte.addEventListener("keydown", function (e) {
-        if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            enviarReporte();
-        }
-    });
-};
-
 // Mostrar u ocultar la contraseña en el inicio de sesión
-function alternarVerClave(forzarOculta = false) {
+export function alternarVerClave(forzarOculta = false) {
     const input = document.getElementById('password_login');
     const boton = document.getElementById('ver-clave');
     if (!input || !boton) return;
@@ -140,7 +102,7 @@ function alternarVerClave(forzarOculta = false) {
 }
 
 // Función de Login
-async function iniciarSesion() {
+export async function iniciarSesion() {
     const email = document.getElementById("email_login").value;
     const password = document.getElementById("password_login").value;
     const msgError = document.getElementById("login_error");
@@ -195,7 +157,7 @@ async function iniciarSesion() {
 }
 
 // Función Logout
-function cerrarSesion() {
+export function cerrarSesion() {
     localStorage.removeItem("taller_token");
     // El próximo usuario puede ser de otro taller con otro plan
     modulosTaller = null;
@@ -212,10 +174,9 @@ function cerrarSesion() {
     quitarContextoPlaca();
     const panelPendientes = document.getElementById('panel-vehiculos-pendientes-container');
     if (panelPendientes) panelPendientes.innerHTML = "";
-    ultimosVehiculos = [];
-    vehiculoDestacadoId = null;
-    historialCaja = null;
-    vehiculosResumen = null; resultadosBusquedaVeh = null; placaActivaVehiculos = null;
+    reiniciarPanelVehiculos();
+    reiniciarHistorialCaja();
+    reiniciarBusquedaVehiculos();
     const fichaVeh = document.getElementById('ficha-vehiculo');
     if (fichaVeh) fichaVeh.innerHTML = '';
     try { sessionStorage.removeItem('historial_caja'); } catch (e) {}
@@ -237,43 +198,94 @@ function cerrarSesion() {
 }
 
 
-// Al volver a la pestaña (o salir de la caché del navegador) se refrescan los datos en vivo
-document.addEventListener("visibilitychange", function() {
-    // Si el usuario vuelve a poner la pestaña en primer plano (estado visible)
-    if (document.visibilityState === "visible") {
+// Eventos de este archivo: se registran cuando main.js llama a iniciar(),
+// en el mismo orden que antes.
+export function iniciar() {
+    // Validar sesión activa al cargar
+    window.onload = function() {
+        actualizarIconoTema(document.documentElement.getAttribute("data-theme") || "dark");
+
         const token = localStorage.getItem("taller_token");
+        if (token) {
+            document.getElementById("login-container").style.display = "none";
+            document.getElementById("app-container").style.display = "block";
         
-        // Si hay una sesión activa, refrescamos los datos críticos automáticamente
-        if (token) {
-            console.log("Pestaña reactivada: actualizando datos en vivo...");
-            
-            // Avisos de cotizaciones respondidas mientras la pestaña estaba oculta
-            if (typeof revisarAvisosCotizacion === "function") revisarAvisosCotizacion();
-
-            // 1. Refrescar vehículos pendientes/terminados
-            if (typeof cargarVehiculosPendientes === "function") {
-                cargarVehiculosPendientes(typeof filtroEstadoActual !== 'undefined' ? filtroEstadoActual : 'Pendiente');
-            }
-            
-            // 2. Refrescar el ranking anual en vivo
-            if (typeof cargarRankingAnual === "function") {
-                cargarRankingAnual();
-            }
-
-            // 3. Refrescar el cuadre de caja
-            cargarCuadreCaja(true);
-        }
-    }
-});
-
-// Respaldo adicional para dispositivos móviles (iOS/Android) al salir de la caché de navegación
-window.addEventListener("pageshow", function(event) {
-    if (event.persisted) {
-        const token = localStorage.getItem("taller_token");
-        if (token) {
+            // Al ejecutarse estas funciones, si el token expiró, la app se cerrará sola
+            actualizarSaludo();
             cargarVehiculosPendientes();
-            if (typeof cargarRankingAnual === "function") cargarRankingAnual();
-            cargarCuadreCaja(true);
+            cargarBienvenidaTaller();
+            iniciarActualizacionCuadre();   // cuadre de caja siempre visible y en vivo
+        
+            // Carga segura del ranking para móviles
+            setTimeout(() => {
+                cargarRankingAnual();
+            }, 300);
         }
-    }
-});
+
+        const emailInput = document.getElementById("email_login");
+        const passwordInput = document.getElementById("password_login");
+
+        emailInput.addEventListener("keydown", function (e) {
+            if (e.key === "Enter") {
+                e.preventDefault();
+                iniciarSesion();
+            }
+        });
+
+        passwordInput.addEventListener("keydown", function (e) {
+            if (e.key === "Enter") {
+                e.preventDefault();
+                iniciarSesion();
+            }
+        });
+
+        const textoReporte = document.getElementById("texto_reporte");
+        textoReporte.addEventListener("keydown", function (e) {
+            if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                enviarReporte();
+            }
+        });
+    };
+
+    // Al volver a la pestaña (o salir de la caché del navegador) se refrescan los datos en vivo
+    document.addEventListener("visibilitychange", function() {
+        // Si el usuario vuelve a poner la pestaña en primer plano (estado visible)
+        if (document.visibilityState === "visible") {
+            const token = localStorage.getItem("taller_token");
+        
+            // Si hay una sesión activa, refrescamos los datos críticos automáticamente
+            if (token) {
+                console.log("Pestaña reactivada: actualizando datos en vivo...");
+            
+                // Avisos de cotizaciones respondidas mientras la pestaña estaba oculta
+                if (typeof revisarAvisosCotizacion === "function") revisarAvisosCotizacion();
+
+                // 1. Refrescar vehículos pendientes/terminados
+                if (typeof cargarVehiculosPendientes === "function") {
+                    cargarVehiculosPendientes(typeof filtroEstadoActual !== 'undefined' ? filtroEstadoActual : 'Pendiente');
+                }
+            
+                // 2. Refrescar el ranking anual en vivo
+                if (typeof cargarRankingAnual === "function") {
+                    cargarRankingAnual();
+                }
+
+                // 3. Refrescar el cuadre de caja
+                cargarCuadreCaja(true);
+            }
+        }
+    });
+
+    // Respaldo adicional para dispositivos móviles (iOS/Android) al salir de la caché de navegación
+    window.addEventListener("pageshow", function(event) {
+        if (event.persisted) {
+            const token = localStorage.getItem("taller_token");
+            if (token) {
+                cargarVehiculosPendientes();
+                if (typeof cargarRankingAnual === "function") cargarRankingAnual();
+                cargarCuadreCaja(true);
+            }
+        }
+    });
+}

@@ -1,9 +1,15 @@
 // ==============================================================================
 // datos-faltantes.js
 // Orden de trabajo con datos faltantes: ventana para completarlos.
-// Parte de la app principal (index.html). Todos los archivos comparten el
-// ámbito global y se cargan en el orden indicado en index.html.
+// Módulo de la app principal (index.html): importa lo que usa de otros
+// archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { mostrarNotificacion } from './chat-geor.js';
+import { activarPreciosEditables, resumenTrabajosHTML } from './cierre-ordenes.js';
+import { confirmarDatosFaltantes } from './garantias.js';
+import { cerrarModal, escaparHTML, mostrarModal } from './modal-aviso.js';
+import { avisoGarantiaHTML } from './panel-vehiculos.js';
 
 // ==============================================================================
 // ORDEN DE TRABAJO CON DATOS FALTANTES: modal para completarlos
@@ -20,7 +26,7 @@ const EJEMPLOS_CAMPO = {
 };
 
 // Lista de datos que quedaron pendientes al ingresar y se exigirán al cerrar
-function avisoPendientesCierreHTML(pendientes) {
+export function avisoPendientesCierreHTML(pendientes) {
     if (!pendientes || !pendientes.length) return '';
     return `<div class="nota-cierre">Datos pendientes que se pedirán al cerrar la orden: ${pendientes.map(escaparHTML).join(', ')}.</div>`;
 }
@@ -65,13 +71,13 @@ function campoFaltanteHTML(f, tecnicos) {
 }
 
 // Muestra el campo "banco" solo cuando el pago es por transferencia
-function alternarCampoBanco(select) {
+export function alternarCampoBanco(select) {
     const caja = select.parentElement.querySelector('.campo-banco');
     if (caja) caja.hidden = select.value !== 'Transferencia';
 }
 
 // Muestra el modal con SOLO los datos que faltan o son inválidos
-function mostrarFormularioFaltantes(data) {
+export function mostrarFormularioFaltantes(data) {
     const overlay = document.getElementById('modal-aviso');
     const e = escaparHTML;
     const ctx = data.contexto || {};

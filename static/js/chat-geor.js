@@ -1,9 +1,14 @@
 // ==============================================================================
 // chat-geor.js
 // Conversación con Geor IA: envío de mensajes y respuestas en el chat.
-// Parte de la app principal (index.html). Todos los archivos comparten el
-// ámbito global y se cargan en el orden indicado en index.html.
+// Módulo de la app principal (index.html): importa lo que usa de otros
+// archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { enviarReporte } from './cierre-ordenes.js';
+import { escaparHTML } from './modal-aviso.js';
+import { cargarVehiculosPendientes, fijarVehiculoDestacado, filtroEstadoActual, ponerTexto, ultimosVehiculos } from './panel-vehiculos.js';
+import { moduloActivo } from './sesion-y-modulos.js';
 
 // ==========================================================================
 // CONVERSACIÓN CON GEOR IA
@@ -41,19 +46,19 @@ function saludoGeorHTML() {
             <p style="color:var(--tinta-2);font-size:var(--t-s)">Por ejemplo: “Entró Toyota PXY9876 de Juan Pérez por falla de frenos”.</p></div></div>`;
 }
 
-function iniciarConversacion() {
+export function iniciarConversacion() {
     const c = conversacionGeor();
     if (c && !c.children.length) c.innerHTML = saludoGeorHTML();
 }
 
-function nuevaConversacion() {
+export function nuevaConversacion() {
     const c = conversacionGeor();
     if (c) c.innerHTML = saludoGeorHTML();
     quitarContextoPlaca();
 }
 
 // Mensaje del usuario (siempre como texto, nunca como HTML)
-function agregarMensajeUsuario(texto) {
+export function agregarMensajeUsuario(texto) {
     const c = conversacionGeor();
     if (!c) return;
     const div = document.createElement('div');
@@ -85,7 +90,7 @@ function quitarGeorTrabajando() {
 }
 
 // Estado de conexión en la cabecera de Geor
-function estadoConexionGeor(enLinea) {
+export function estadoConexionGeor(enLinea) {
     const est = document.getElementById('estado-geor');
     if (!est) return;
     est.classList.toggle('sin-conexion', !enLinea);
@@ -126,10 +131,10 @@ function agregarMensajeGeor(mensaje, tipo, { markdown = false } = {}) {
 let ultimoMensajeUsuario = '';
 
 // Lleva al vehículo en la columna "En el taller"
-function verPlacaEnTaller(placaLimpia) {
+export function verPlacaEnTaller(placaLimpia) {
     const v = ultimosVehiculos.find(x => String(x.vehiculo || '').toUpperCase().replace(/[^A-Z0-9]/g, '') === placaLimpia);
     if (v) {
-        vehiculoDestacadoId = v.id;
+        fijarVehiculoDestacado(v.id);
         cargarVehiculosPendientes(v.estado === 'Pendiente' ? 'Pendiente' : 'Terminado').then(() => {
             document.querySelector('#panel-vehiculos-pendientes-container .tv.destacada')?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' });
         });
@@ -139,7 +144,7 @@ function verPlacaEnTaller(placaLimpia) {
 }
 
 // Sugerencias rápidas del compositor
-function usarSugerencia(texto, enviar = false) {
+export function usarSugerencia(texto, enviar = false) {
     const input = document.getElementById('texto_reporte');
     if (!input) return;
     input.value = texto;
@@ -152,7 +157,7 @@ function usarSugerencia(texto, enviar = false) {
 // Igual que antes, la placa se escribe al inicio del mensaje (Geor la necesita
 // en el texto); además se muestra arriba del campo para que se vea de qué se habla.
 // --------------------------------------------------------------------------
-function usarPlaca(placa, vehiculo = null) {
+export function usarPlaca(placa, vehiculo = null) {
     const inputTexto = document.getElementById('texto_reporte');
     if (!inputTexto || !placa) return;
     const v = vehiculo || ultimosVehiculos.find(x => x.vehiculo === placa);
@@ -173,7 +178,7 @@ function usarPlaca(placa, vehiculo = null) {
     inputTexto.setSelectionRange(inputTexto.value.length, inputTexto.value.length);
 }
 
-function quitarContextoPlaca(borrarDelTexto = false) {
+export function quitarContextoPlaca(borrarDelTexto = false) {
     const ctx = document.getElementById('contexto-placa');
     if (!ctx) return;
     const placa = ctx.dataset.placa;
@@ -187,7 +192,7 @@ function quitarContextoPlaca(borrarDelTexto = false) {
 }
 
 // Reemplaza al recuadro único de notificaciones: cada aviso es un mensaje de Geor
-function mostrarNotificacion(mensaje, tipo) {
+export function mostrarNotificacion(mensaje, tipo) {
     const esConsulta = tipo === 'info' && mensaje.includes("Respuesta del Gerente IA");
     if (esConsulta) {
         // Se quita la etiqueta interna; el resto llega en Markdown
@@ -201,7 +206,7 @@ function mostrarNotificacion(mensaje, tipo) {
 // --------------------------------------------------------------------------
 // Saludo del panel: momento del día, fecha y nombre del taller
 // --------------------------------------------------------------------------
-function actualizarSaludo() {
+export function actualizarSaludo() {
     const ahora = new Date();
     const h = ahora.getHours();
     ponerTexto('saludo-hora', h < 12 ? 'Buenos días' : (h < 19 ? 'Buenas tardes' : 'Buenas noches'));
@@ -209,12 +214,22 @@ function actualizarSaludo() {
     ponerTexto('saludo-fecha', `${fecha.charAt(0).toUpperCase()}${fecha.slice(1)}. Geor IA está listo para registrar lo que pase hoy.`);
 }
 
-// Tecla "/" para ir al buscador de placa
-document.addEventListener('keydown', e => {
-    const enCampo = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
-    if (e.key === '/' && !enCampo && document.getElementById('app-container')?.style.display !== 'none') {
-        e.preventDefault();
-        const enVehiculos = document.getElementById('vista-vehiculos')?.style.display !== 'none';
-        document.getElementById(enVehiculos ? 'buscar-vehiculo' : 'buscar-barra')?.focus();
-    }
-});
+// Último texto enviado por el usuario (para reintentar o completar datos)
+export function recordarMensajeUsuario(texto) {
+    ultimoMensajeUsuario = texto;
+}
+
+
+// Eventos de este archivo: se registran cuando main.js llama a iniciar(),
+// en el mismo orden que antes.
+export function iniciar() {
+    // Tecla "/" para ir al buscador de placa
+    document.addEventListener('keydown', e => {
+        const enCampo = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
+        if (e.key === '/' && !enCampo && document.getElementById('app-container')?.style.display !== 'none') {
+            e.preventDefault();
+            const enVehiculos = document.getElementById('vista-vehiculos')?.style.display !== 'none';
+            document.getElementById(enVehiculos ? 'buscar-vehiculo' : 'buscar-barra')?.focus();
+        }
+    });
+}

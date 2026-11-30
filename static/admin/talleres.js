@@ -1,9 +1,15 @@
 // ==============================================================================
 // admin/talleres.js
 // Talleres: lista, alta, edición y ficha 360.
-// Panel de administración (admin.html). Los archivos comparten el ámbito
-// global y se cargan en el orden indicado en admin.html.
+// Módulo del panel de administración (admin.html): importa lo que usa de
+// otros archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { abrirModal, confirmarAccion, elModal, mostrarAviso, showToast } from './modal.js';
+import { cambiarSeccion, reanimar } from './navegacion.js';
+import { precioDe } from './pagos.js';
+import { cabeceraAdmin, esc, nombrePlan, planesCache } from './planes-datos.js';
+import { cargarDashboard, dinero, fechaCorta, fijarUltimoResumen, haceCuanto, iniciales, minigrafico } from './resumen.js';
 
 // ==========================================================================
 // TALLERES
@@ -13,7 +19,7 @@
 // ==========================================================================
 let talleresCache = [];         // filas de la lista ya unidas
 let filtroTalleres = 'todos';
-let tallerAbierto = null;       // id del taller con la ficha abierta
+export let tallerAbierto = null;       // id del taller con la ficha abierta
 let fichaPendiente = null;      // ficha pedida desde otra sección (se abre al entrar)
 const DIAS_POR_VENCER = 7;
 
@@ -24,7 +30,7 @@ const diasHasta = iso => {
     return Math.round((new Date(a, m - 1, d) - hoy) / 86400000);
 };
 
-async function cargarTalleres() {
+export async function cargarTalleres() {
     const cont = elModal('lista-talleres');
     if (!talleresCache.length) cont.innerHTML = '<p class="res-vacio-chico">Cargando talleres...</p>';
     try {
@@ -35,7 +41,7 @@ async function cargarTalleres() {
         const data = await resT.json();
         if (!resT.ok) throw new Error(data.detail || `Error ${resT.status}`);
         const resumen = resR && resR.ok ? await resR.json() : null;
-        if (resumen) ultimoResumen = resumen;
+        if (resumen) fijarUltimoResumen(resumen);
         const extra = Object.fromEntries((resumen?.talleres || []).map(t => [String(t.id), t]));
         talleresCache = (data.talleres || []).map(t => ({
             ...t,
@@ -56,7 +62,7 @@ async function cargarTalleres() {
     }
 }
 
-function filtrarTalleres(filtro) {
+export function filtrarTalleres(filtro) {
     filtroTalleres = filtro;
     document.querySelectorAll('.tal-filtros button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.filtro === filtro)));
     pintarListaTalleres();
@@ -70,7 +76,7 @@ function cumpleFiltro(t, filtro) {
     return true;
 }
 
-function pintarListaTalleres() {
+export function pintarListaTalleres() {
     ['todos', 'activos', 'por_vencer', 'suspendidos'].forEach(f =>
         elModal(`tal-n-${f}`).textContent = talleresCache.filter(t => cumpleFiltro(t, f)).length);
     const q = (elModal('tal-buscar').value || '').trim().toLowerCase();
@@ -104,7 +110,7 @@ function marcarTallerActivo() {
 }
 
 // --- Registrar un taller nuevo (formulario en modal) ---
-function modalNuevoTaller() {
+export function modalNuevoTaller() {
     const opcionesPlan = planesCache.length
         ? planesCache.map(p => `<option value="${esc(p.codigo)}">${esc(p.nombre)}</option>`).join('')
         : '<option value="">Sin planes (ejecuta el SQL de planes)</option>';
@@ -160,7 +166,7 @@ async function crearTaller() {
 }
 
 // --- Agregar un usuario supervisor al taller ---
-function modalAgregarUsuario(id) {
+export function modalAgregarUsuario(id) {
     const t = talleresCache.find(x => String(x.id) === String(id));
     const html = `
         <p class="adm-modal-sub">${t ? `Podrá entrar a ${esc(t.nombre)} con este correo.` : 'Podrá entrar al taller con este correo.'}</p>
@@ -190,7 +196,7 @@ function modalAgregarUsuario(id) {
 }
 
 // --- Suspender / reactivar (siempre con confirmación) ---
-function suspender(id) {
+export function suspender(id) {
     const t = talleresCache.find(x => String(x.id) === String(id));
     confirmarAccion({
         titulo: `¿Suspender ${t ? t.nombre : 'este taller'}?`,
@@ -200,7 +206,7 @@ function suspender(id) {
     });
 }
 
-function reactivar(id) {
+export function reactivar(id) {
     const t = talleresCache.find(x => String(x.id) === String(id));
     confirmarAccion({
         titulo: `¿Reactivar ${t ? t.nombre : 'este taller'}?`,
@@ -231,7 +237,7 @@ async function cambiarEstadoTaller(id, estado, titulo, mensaje) {
 
 // --- Ficha 360° ---
 // mostrar = false: carga la ficha sin tapar la lista en el celular (al volver a la sección)
-async function abrirFicha360(id, { desdeLista = false, mostrar = true } = {}) {
+export async function abrirFicha360(id, { desdeLista = false, mostrar = true } = {}) {
     if (elModal('sec-talleres').hidden) {
         fichaPendiente = id;
         cambiarSeccion('sec-talleres');   // carga la lista y abre esta ficha
@@ -259,7 +265,7 @@ async function abrirFicha360(id, { desdeLista = false, mostrar = true } = {}) {
     }
 }
 
-function cerrarVista360() {
+export function cerrarVista360() {
     // En el celular vuelve a la lista; en escritorio la ficha sigue a la derecha
     elModal('tal-layout')?.classList.remove('con-detalle');
 }
@@ -353,4 +359,11 @@ function renderizarFicha360(data, pagos) {
 }
 
 // Acceso directo desde el Resumen
-function abrirMonitorIA() { cambiarSeccion('sec-monitor'); }
+export function abrirMonitorIA() { cambiarSeccion('sec-monitor'); }
+
+// Ficha pedida desde otra sección: se entrega una sola vez
+export function tomarFichaPendiente() {
+    const f = fichaPendiente;
+    fichaPendiente = null;
+    return f;
+}

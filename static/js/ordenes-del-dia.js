@@ -1,9 +1,14 @@
 // ==============================================================================
 // ordenes-del-dia.js
 // Órdenes cerradas de un día pasado (pedidas desde el chat).
-// Parte de la app principal (index.html). Todos los archivos comparten el
-// ámbito global y se cargan en el orden indicado en index.html.
+// Módulo de la app principal (index.html): importa lo que usa de otros
+// archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { cabeceraAuth } from './catalogo-servicios.js';
+import { generarImagenFactura } from './comprobantes.js';
+import { descargarCuadreCaja, dinero, renderizarCuadreDeCaja } from './cuadre-caja.js';
+import { escaparHTML, mostrarModal } from './modal-aviso.js';
 
 // ==========================================================================
 // ÓRDENES CERRADAS DE UN DÍA PASADO (pedidas desde el chat)
@@ -12,7 +17,7 @@
 // ==========================================================================
 let ordenesDelDia = null;   // última respuesta: { fecha, fecha_legible, resumen, ordenes: [...] }
 
-function mostrarOrdenesDelDia(data) {
+export function mostrarOrdenesDelDia(data) {
     ordenesDelDia = data;
     const e = escaparHTML;
     const r = data.resumen || {};
@@ -59,7 +64,7 @@ function mostrarOrdenesDelDia(data) {
 }
 
 // Descarga una orden puntual con la misma plantilla de "Orden de Trabajo"
-async function descargarOrdenDelDia(indice, boton) {
+export async function descargarOrdenDelDia(indice, boton) {
     const item = ordenesDelDia && ordenesDelDia.ordenes[indice];
     if (!item) return;
     const texto = boton ? boton.textContent : '';
@@ -73,7 +78,7 @@ async function descargarOrdenDelDia(indice, boton) {
 
 // Pide el cuadre de esa fecha a /reporte-dia, lo dibuja FUERA de pantalla con
 // el mismo diseño del panel principal y lo descarga como PNG.
-async function descargarCierreDelDia() {
+export async function descargarCierreDelDia() {
     if (!ordenesDelDia) return;
     const fecha = ordenesDelDia.fecha;
     const boton = document.getElementById('btn-cierre-dia');

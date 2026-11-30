@@ -54,9 +54,10 @@ Reglas que se verifican en `tests/test_arquitectura.py`:
 ### Frontend
 
 La app (`static/index.html`) y el panel (`static/admin.html`) cargan su lógica
-desde `static/js/` y `static/admin/`, un archivo por área (cuadre de caja,
-chat con Geor IA, vehículos, cotizaciones...). Cada carpeta tiene un `LEEME.md`
-con la lista de archivos y las reglas de carga.
+como **módulos de JavaScript** desde `static/js/` y `static/admin/`, un archivo
+por área (cuadre de caja, chat con Geor IA, vehículos, cotizaciones...). Cada
+módulo importa lo que usa y exporta solo lo necesario; `main.js` expone al HTML
+únicamente las funciones de sus botones. Cada carpeta tiene un `LEEME.md`.
 
 ### Dónde va cada cosa nueva
 
@@ -66,8 +67,9 @@ con la lista de archivos y las reglas de carga.
   (`backend/repositorios/`), nunca escrita dentro de una ruta o un servicio.
 - Un prompt: en `backend/ia/prompts.py`.
 - Un proveedor de IA nuevo: solo en `backend/ia/proveedores.py`.
-- Una función nueva de la app: en el archivo de `static/js/` de su área (o uno
-  nuevo, agregado en `index.html` antes de los archivos que lo usen al cargar).
+- Una función nueva de la app: en el módulo de `static/js/` de su área, con
+  `export` si otro módulo la usa; si la llama un botón del HTML, agrégala en
+  `main.js`.
 
 ## Ejecución local
 

@@ -1,16 +1,26 @@
 // ==============================================================================
 // garantias.js
 // Garantías: avisos al ingresar, vista de garantías y reclamos al proveedor.
-// Parte de la app principal (index.html). Todos los archivos comparten el
-// ámbito global y se cargan en el orden indicado en index.html.
+// Módulo de la app principal (index.html): importa lo que usa de otros
+// archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { cabeceraAuth } from './catalogo-servicios.js';
+import { mostrarNotificacion } from './chat-geor.js';
+import { leerPreciosEditados, manejarRespuestaRegistro } from './cierre-ordenes.js';
+import { cargarCuadreCaja, dinero } from './cuadre-caja.js';
+import { cerrarModal, escaparHTML, mostrarModal } from './modal-aviso.js';
+import { cargarVehiculosPendientes, filtroEstadoActual } from './panel-vehiculos.js';
+import { animarCifras } from './tema-y-movimiento.js';
+import { isoLocal } from './utilidades.js';
+import { fechaCorta } from './vehiculos-clientes.js';
 
 // ==============================================================================
 // GARANTÍAS — ETAPA 2
 // ==============================================================================
 
 // Al cerrar por "Se cubre garantía": elegir la orden original, la causa y el costo
-async function cargarBloqueGarantiaCierre(bloque) {
+export async function cargarBloqueGarantiaCierre(bloque) {
     const e = escaparHTML;
     bloque.innerHTML = `<p class="nota-cierre">Buscando trabajos anteriores del vehículo...</p>`;
     let ordenes = [];
@@ -69,7 +79,7 @@ async function cargarBloqueGarantiaCierre(bloque) {
 }
 
 // Muestra/rellena el proveedor cuando la causa es "Falla del repuesto"
-function ajustarProveedorGarantia() {
+export function ajustarProveedorGarantia() {
     const bloque = document.getElementById('bloque-garantia-cierre');
     if (!bloque || !bloque._ordenes) return;
     const causa = bloque.querySelector('[name=causa]').value;
@@ -88,11 +98,7 @@ function ajustarProveedorGarantia() {
 // Período del reporte: 30 días, 90 días (por defecto), este año o fechas propias
 let periodoGarantias = '90';
 
-function isoLocal(d) {
-    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-}
-
-function elegirPeriodoGarantias(periodo) {
+export function elegirPeriodoGarantias(periodo) {
     periodoGarantias = periodo;
     document.querySelectorAll('.gar-chips .veh-chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.periodo === periodo)));
     const fechas = document.getElementById('gar-fechas');
@@ -105,18 +111,18 @@ function elegirPeriodoGarantias(periodo) {
     cargarReporteGarantias();
 }
 
-function iniciarVistaGarantias() {
+export function iniciarVistaGarantias() {
     const inDesde = document.getElementById('garantias-desde');
     if (!inDesde.value) { elegirPeriodoGarantias(periodoGarantias); return; }
     cargarReporteGarantias();
 }
 
 // Baja hasta la sección de reclamos a proveedores (desde el aviso de pendientes)
-function irAReclamosProveedor() {
+export function irAReclamosProveedor() {
     document.getElementById('gar-proveedores')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-async function cargarReporteGarantias() {
+export async function cargarReporteGarantias() {
     const cont = document.getElementById('resultado-garantias');
     const e = escaparHTML;
     const desde = document.getElementById('garantias-desde').value;
@@ -279,7 +285,7 @@ async function cargarReporteGarantias() {
 }
 
 // Registra la respuesta del proveedor a un reclamo
-function resolverReclamoProveedor(id, estado, montoSugerido) {
+export function resolverReclamoProveedor(id, estado, montoSugerido) {
     const enviar = async (monto) => {
         const res = await fetch(`/reparaciones/${encodeURIComponent(id)}/reclamo-proveedor`, {
             method: 'PATCH', headers: cabeceraAuth(true), body: JSON.stringify({ estado, monto })
@@ -308,7 +314,7 @@ function resolverReclamoProveedor(id, estado, montoSugerido) {
     btnOk.onclick = () => enviar(Math.max(0, parseFloat(formulario.querySelector('[name=monto]').value || '0') || 0));
 }
 
-async function confirmarCerrarOrden(id, placa) {
+export async function confirmarCerrarOrden(id, placa) {
     const formulario = document.getElementById('modal-formulario');
     const motivo = formulario.querySelector('select[name="motivo"]');
     const detalle = formulario.querySelector('textarea[name="detalle"]');
@@ -360,7 +366,7 @@ async function confirmarCerrarOrden(id, placa) {
 }
 
 // Valida en pantalla y reenvía al backend junto con el borrador firmado
-async function confirmarDatosFaltantes(borrador, decisionCierre = null) {
+export async function confirmarDatosFaltantes(borrador, decisionCierre = null) {
     const formulario = document.getElementById('modal-formulario');
     const datos = {};
     let completo = true;
@@ -401,7 +407,7 @@ async function confirmarDatosFaltantes(borrador, decisionCierre = null) {
 }
 
 // Importación masiva de inventario (sube el Excel al backend)
-async function subirInventarioExcel(event) {
+export async function subirInventarioExcel(event) {
     const input = event.target;
     const archivo = input.files[0];
     if (!archivo) return;

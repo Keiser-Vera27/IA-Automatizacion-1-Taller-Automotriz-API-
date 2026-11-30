@@ -1,17 +1,25 @@
 // ==============================================================================
 // panel-vehiculos.js
 // Panel de vehículos en el taller: tarjetas, filtros e imágenes de los modelos.
-// Parte de la app principal (index.html). Todos los archivos comparten el
-// ámbito global y se cargan en el orden indicado en index.html.
+// Módulo de la app principal (index.html): importa lo que usa de otros
+// archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { mostrarNotificacion, usarPlaca } from './chat-geor.js';
+import { trabajosTarjetaHTML } from './cierre-ordenes.js';
+import { estadoCotizacionHTML } from './cotizaciones.js';
+import { dinero } from './cuadre-caja.js';
+import { escaparHTML } from './modal-aviso.js';
+import { cerrarSesion, moduloActivo } from './sesion-y-modulos.js';
+import { animarCifras } from './tema-y-movimiento.js';
 
 // ==============================================================================
 // GESTIÓN DEL PANEL VISUAL DE VEHÍCULOS
 // ==============================================================================
 
-let filtroEstadoActual = 'Pendiente'; 
+export let filtroEstadoActual = 'Pendiente'; 
 
-async function cargarVehiculosPendientes(estadoFiltro = 'Pendiente') {
+export async function cargarVehiculosPendientes(estadoFiltro = 'Pendiente') {
     filtroEstadoActual = estadoFiltro;
     const token = localStorage.getItem("taller_token");
     if (!token) return;
@@ -89,11 +97,11 @@ async function cargarVehiculosPendientes(estadoFiltro = 'Pendiente') {
 // TARJETAS DE VEHÍCULO (estilo Uber: escenario con la imagen del modelo)
 // --------------------------------------------------------------------------
 let vehiculoDestacadoId = null;
-let ultimosVehiculos = [];
+export let ultimosVehiculos = [];
 const ICONO_VEHICULO = '<svg class="icono" viewBox="0 0 24 24" style="width:24px;height:24px"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M3 10.5h18M7 14h4"/></svg>';
 const ICONO_CHAT = '<svg class="icono" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>';
 
-function ponerTexto(id, texto) {
+export function ponerTexto(id, texto) {
     const el = document.getElementById(id);
     if (!el) return;
     el.textContent = texto;
@@ -151,7 +159,7 @@ function escenaVehiculoHTML(v, est) {
 }
 
 // Si la imagen no carga, se muestra la placa
-function imagenVehiculoFallo(img) {
+export function imagenVehiculoFallo(img) {
     const escena = img.parentElement;
     escena.classList.add('sin-imagen');
     const div = document.createElement('div');
@@ -252,13 +260,13 @@ function filaVehiculoHTML(v) {
 }
 
 // Pasa un vehículo de la lista a la tarjeta destacada
-function destacarVehiculo(id) {
+export function destacarVehiculo(id) {
     vehiculoDestacadoId = id;
     cargarVehiculosPendientes(filtroEstadoActual);
 }
 
 // Tocar un vehículo lo pone como contexto de la conversación con Geor IA
-function mencionarVehiculo(id) {
+export function mencionarVehiculo(id) {
     const v = ultimosVehiculos.find(x => String(x.id) === String(id));
     if (!v) return;
     if (String(vehiculoDestacadoId) !== String(id)) destacarVehiculo(id);
@@ -272,7 +280,7 @@ function mencionarVehiculo(id) {
 // --------------------------------------------------------------------------
 let manifiestoVehiculos = null;
 
-async function cargarManifiestoVehiculos() {
+export async function cargarManifiestoVehiculos() {
     if (manifiestoVehiculos) return manifiestoVehiculos;
     try {
         const res = await fetch('vehiculos/manifest.json', { cache: 'no-cache' });
@@ -299,12 +307,12 @@ const COLORES_VEHICULO = {
     dorado: [null, '#B8975A'], dorada: [null, '#B8975A'], morado: [null, '#6A3FB5'], morada: [null, '#6A3FB5']
 };
 
-function normalizarTexto(t) {
+export function normalizarTexto(t) {
     return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').trim();
 }
 
 // Toma la primera palabra del color que se reconozca ("rojo vino" -> rojo)
-function colorVehiculo(texto) {
+export function colorVehiculo(texto) {
     for (const palabra of normalizarTexto(texto).split(/\s+/)) {
         if (COLORES_VEHICULO[palabra]) {
             const [galeria, tono] = COLORES_VEHICULO[palabra];
@@ -315,7 +323,7 @@ function colorVehiculo(texto) {
 }
 
 // Devuelve la ruta de la imagen del modelo, o null si no hay ninguna
-function imagenVehiculo(v) {
+export function imagenVehiculo(v) {
     const m = manifiestoVehiculos || {};
     const modelos = m.modelos || {};
     const palabras = normalizarTexto(v.modelo).split(/\s+/).filter(Boolean);
@@ -355,7 +363,7 @@ function marcaGarantia(g) {
 }
 
 // Texto del aviso de garantía (modal de ingreso / confirmación)
-function avisoGarantiaHTML(g) {
+export function avisoGarantiaHTML(g) {
     if (!g) return '';
     const e = escaparHTML;
     const vence = new Date(g.vence + 'T12:00:00').toLocaleDateString('es-EC');
@@ -365,4 +373,14 @@ function avisoGarantiaHTML(g) {
              ${e(g.trabajo || 'trabajo anterior')}${g.tecnico ? ` (técnico: ${e(g.tecnico)})` : ''}. Válida hasta el ${vence}${km}.</div>`
         : `<div class="aviso-garantia vencida"><b>Garantía vencida ${e(g.motivo_vencida)}</b> de la orden N° ${e(g.orden_id)}:
              ${e(g.trabajo || 'trabajo anterior')}. Venció el ${vence}${km}. El taller decide si la cubre.</div>`;
+}
+
+// Estado de este panel: otros archivos lo cambian solo con estas funciones
+export function reiniciarPanelVehiculos() {
+    ultimosVehiculos = [];
+    vehiculoDestacadoId = null;
+}
+
+export function fijarVehiculoDestacado(id) {
+    vehiculoDestacadoId = id;
 }

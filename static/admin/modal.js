@@ -1,9 +1,11 @@
 // ==============================================================================
 // admin/modal.js
 // Modal único del panel: avisos, confirmaciones y foco del teclado.
-// Panel de administración (admin.html). Los archivos comparten el ámbito
-// global y se cargan en el orden indicado en admin.html.
+// Módulo del panel de administración (admin.html): importa lo que usa de
+// otros archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { toggleMenu } from './navegacion.js';
 
 // ==========================================================================
 // MODAL ÚNICO
@@ -21,7 +23,7 @@ const TITULOS_AVISO = { success: 'Listo', error: 'No se pudo completar', warning
 
 let accionModalCallback = null;   // lo que hace el botón principal en modo formulario
 
-const elModal = id => document.getElementById(id);
+export const elModal = id => document.getElementById(id);
 
 // Deja el modal en un estado limpio antes de cada uso
 function prepararModal({ modo, titulo, ancho = false }) {
@@ -56,7 +58,7 @@ function mostrarModalPreparado(overlay, enfocar) {
 }
 
 // Resultado de una acción: ícono, título, mensaje (texto plano) y OK
-function mostrarAviso(mensaje, tipo = 'info', titulo) {
+export function mostrarAviso(mensaje, tipo = 'info', titulo) {
     const { overlay, ok } = prepararModal({ modo: 'aviso', titulo: titulo || TITULOS_AVISO[tipo] || 'Aviso' });
     const icono = elModal('modal-icono');
     icono.className = `modal-icono ${tipo}`;
@@ -70,7 +72,7 @@ function mostrarAviso(mensaje, tipo = 'info', titulo) {
 
 // Compatibilidad: el resto del panel sigue llamando a showToast().
 // Si hay un formulario abierto, el error se muestra dentro de él (no se pierde lo escrito).
-function showToast(message, type = 'info') {
+export function showToast(message, type = 'info') {
     const overlay = elModal('modal-aviso');
     const enFormulario = overlay.classList.contains('visible') && overlay.dataset.modo !== 'aviso';
     if (enFormulario && type === 'error') {
@@ -83,7 +85,7 @@ function showToast(message, type = 'info') {
 }
 
 // Formulario: htmlInputs ya viene escapado por quien lo arma
-function abrirModal(titulo, htmlInputs, callbackConfirmar, ancho = false, textoBoton = 'Guardar') {
+export function abrirModal(titulo, htmlInputs, callbackConfirmar, ancho = false, textoBoton = 'Guardar') {
     const { overlay, ok } = prepararModal({ modo: 'formulario', titulo, ancho });
     const cuerpo = elModal('modal-body');
     cuerpo.innerHTML = htmlInputs;
@@ -95,7 +97,7 @@ function abrirModal(titulo, htmlInputs, callbackConfirmar, ancho = false, textoB
 }
 
 // Confirmación antes de una acción delicada. El botón de peligro va en rojo.
-function confirmarAccion({ titulo, mensaje, textoBoton = 'Confirmar', peligro = false, alConfirmar }) {
+export function confirmarAccion({ titulo, mensaje, textoBoton = 'Confirmar', peligro = false, alConfirmar }) {
     const { overlay, ok } = prepararModal({ modo: 'confirmacion', titulo });
     const icono = elModal('modal-icono');
     icono.className = `modal-icono ${peligro ? 'error' : 'warning'}`;
@@ -111,7 +113,7 @@ function confirmarAccion({ titulo, mensaje, textoBoton = 'Confirmar', peligro = 
     mostrarModalPreparado(overlay, elModal('modal-btn-cancelar'));   // el foco inicial nunca en el botón peligroso
 }
 
-function cerrarModal() {
+export function cerrarModal() {
     const overlay = elModal('modal-aviso');
     overlay.classList.remove('visible');
     overlay.setAttribute('aria-hidden', 'true');
@@ -133,19 +135,25 @@ function retenerFocoEnModal(e) {
     else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primero.focus(); }
 }
 
-// Teclado: Escape siempre cancela. Enter solo acepta en un aviso (en un
-// formulario o una confirmación hay que pulsar el botón a propósito).
-document.addEventListener('keydown', e => {
-    const overlay = elModal('modal-aviso');
-    if (!overlay.classList.contains('visible')) {
-        if (e.key === 'Escape') toggleMenu(false);
-        return;
-    }
-    if (e.key === 'Escape') { e.preventDefault(); cerrarModal(); }
-    else if (e.key === 'Tab') retenerFocoEnModal(e);
-    else if (e.key === 'Enter' && overlay.dataset.modo === 'aviso') { e.preventDefault(); cerrarModal(); }
-});
-// Clic fuera de la caja: cierra solo los avisos
-elModal('modal-aviso').addEventListener('click', e => {
-    if (e.target.id === 'modal-aviso' && e.currentTarget.dataset.modo === 'aviso') cerrarModal();
-});
+
+// Eventos de este archivo: se registran cuando main.js llama a iniciar(),
+// en el mismo orden que antes.
+export function iniciar() {
+    // Teclado: Escape siempre cancela. Enter solo acepta en un aviso (en un
+    // formulario o una confirmación hay que pulsar el botón a propósito).
+    document.addEventListener('keydown', e => {
+        const overlay = elModal('modal-aviso');
+        if (!overlay.classList.contains('visible')) {
+            if (e.key === 'Escape') toggleMenu(false);
+            return;
+        }
+        if (e.key === 'Escape') { e.preventDefault(); cerrarModal(); }
+        else if (e.key === 'Tab') retenerFocoEnModal(e);
+        else if (e.key === 'Enter' && overlay.dataset.modo === 'aviso') { e.preventDefault(); cerrarModal(); }
+    });
+
+    // Clic fuera de la caja: cierra solo los avisos
+    elModal('modal-aviso').addEventListener('click', e => {
+        if (e.target.id === 'modal-aviso' && e.currentTarget.dataset.modo === 'aviso') cerrarModal();
+    });
+}

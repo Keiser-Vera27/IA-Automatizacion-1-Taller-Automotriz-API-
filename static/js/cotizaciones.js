@@ -1,21 +1,29 @@
 // ==============================================================================
 // cotizaciones.js
 // Cotizaciones: armado del presupuesto y avisos de respuesta del cliente.
-// Parte de la app principal (index.html). Todos los archivos comparten el
-// ámbito global y se cargan en el orden indicado en index.html.
+// Módulo de la app principal (index.html): importa lo que usa de otros
+// archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { cabeceraAuth, obtenerOpcionesInventario, opcionesInventarioCache } from './catalogo-servicios.js';
+import { mostrarNotificacion } from './chat-geor.js';
+import { dinero } from './cuadre-caja.js';
+import { cerrarModal, escaparHTML, mostrarModal } from './modal-aviso.js';
+import { cargarVehiculosPendientes, filtroEstadoActual } from './panel-vehiculos.js';
+import { moduloActivo } from './sesion-y-modulos.js';
+import { fechaCorta } from './vehiculos-clientes.js';
 
 // ==========================================================================
 // COTIZACIONES: el taller arma el presupuesto, el cliente aprueba por un link
 // ==========================================================================
-let lineasCotizacion = [];
+export let lineasCotizacion = [];
 let catalogoCotizacion = null;      // servicios del catálogo (con precio)
 let ordenCotizacion = null;         // { id, placa, cliente }
 
 const PRIORIDADES_COT = { urgente: 'Urgente', recomendado: 'Recomendado', opcional: 'Opcional' };
 
 // Estado de la cotización en la tarjeta del vehículo
-function estadoCotizacionHTML(v) {
+export function estadoCotizacionHTML(v) {
     const c = v.cotizacion;
     if (!c) return '';
     let texto, clase;
@@ -40,7 +48,7 @@ function estadoCotizacionHTML(v) {
 // el servidor (no se repiten, ni en otro celular del taller).
 let revisandoAvisosCot = false;
 
-async function revisarAvisosCotizacion() {
+export async function revisarAvisosCotizacion() {
     if (revisandoAvisosCot || !localStorage.getItem("taller_token") || !moduloActivo('cotizaciones')) return;
     // No se interrumpe al usuario si tiene otra ventana abierta: se reintenta en el próximo ciclo
     const overlay = document.getElementById('modal-aviso');
@@ -156,7 +164,7 @@ function mostrarAvisosCotizacion(avisos) {
     };
 }
 
-async function abrirCotizador(boton) {
+export async function abrirCotizador(boton) {
     const { id, placa, cliente } = boton.dataset;
     ordenCotizacion = { id, placa, cliente };
     lineasCotizacion = [];
@@ -205,7 +213,7 @@ async function abrirCotizador(boton) {
     btnOk.onclick = guardarCotizacion;
 }
 
-function agregarLineaCotizacion(tipo) {
+export function agregarLineaCotizacion(tipo) {
     lineasCotizacion.push({ tipo, servicio_id: '', codigo: '', descripcion: '', cantidad: 1, precio_unitario: 0, prioridad: 'recomendado' });
     pintarLineasCotizacion();
     const filas = document.querySelectorAll('#cot-lineas .cot-linea');
@@ -213,7 +221,7 @@ function agregarLineaCotizacion(tipo) {
     if (ultima) ultima.querySelector('select, input').focus();
 }
 
-function quitarLineaCotizacion(i) {
+export function quitarLineaCotizacion(i) {
     lineasCotizacion.splice(i, 1);
     pintarLineasCotizacion();
 }
@@ -257,20 +265,20 @@ function pintarLineasCotizacion() {
     actualizarTotalCotizacion();
 }
 
-function elegirServicioCot(i, id) {
+export function elegirServicioCot(i, id) {
     const s = catalogoCotizacion.find(x => String(x.id) === String(id));
     Object.assign(lineasCotizacion[i], { servicio_id: id, descripcion: s ? s.nombre_servicio : '', precio_unitario: s ? Number(s.precio_base || 0) : 0 });
     pintarLineasCotizacion();
 }
 
-function elegirRepuestoCot(i, codigo) {
+export function elegirRepuestoCot(i, codigo) {
     const r = (opcionesInventarioCache || []).find(x => x.codigo === codigo.trim());
     Object.assign(lineasCotizacion[i], { codigo: codigo.trim(), descripcion: r ? r.nombre : '',
                                          precio_unitario: r ? Number(r.precio_venta || 0) : lineasCotizacion[i].precio_unitario });
     pintarLineasCotizacion();
 }
 
-function cambiarNumeroCot(i, campo, valor) {
+export function cambiarNumeroCot(i, campo, valor) {
     lineasCotizacion[i][campo] = Math.max(0, parseFloat(valor) || 0);
     // Solo se actualizan el subtotal de la línea y el total (sin repintar: no se pierde el foco)
     const fila = document.querySelectorAll('#cot-lineas .cot-linea')[i];
@@ -338,7 +346,7 @@ function mostrarEnvioCotizacion(cot, whatsappUrl, mensaje) {
         <div class="cot-link">${e(cot.link)}</div>`;
 }
 
-async function copiarTexto(texto, boton) {
+export async function copiarTexto(texto, boton) {
     try {
         await navigator.clipboard.writeText(texto);
     } catch (e) {
@@ -350,7 +358,7 @@ async function copiarTexto(texto, boton) {
 }
 
 // Cotizaciones de una orden: estado, respuesta del cliente, reenviar o anular
-async function verCotizacionesOrden(id, placa) {
+export async function verCotizacionesOrden(id, placa) {
     let data;
     try {
         const res = await fetch(`/reparaciones/${encodeURIComponent(id)}/cotizaciones`, { headers: cabeceraAuth() });
@@ -380,12 +388,12 @@ async function verCotizacionesOrden(id, placa) {
     document.getElementById('modal-mensaje').innerHTML = html;
 }
 
-function reenviarCotizacion(n) {
+export function reenviarCotizacion(n) {
     const c = window._cotizacionesOrden[n];
     mostrarEnvioCotizacion(c, c.whatsapp_url, c.mensaje);
 }
 
-async function anularCotizacion(cotId, ordenId, placa) {
+export async function anularCotizacion(cotId, ordenId, placa) {
     const res = await fetch(`/cotizaciones/${encodeURIComponent(cotId)}/anular`, { method: 'POST', headers: cabeceraAuth() });
     if (!res.ok) {
         const d = await res.json().catch(() => ({}));

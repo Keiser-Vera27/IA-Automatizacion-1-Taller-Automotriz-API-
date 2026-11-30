@@ -1,9 +1,14 @@
 // ==============================================================================
 // admin/modulos-taller.js
 // Módulos de un taller (ventana): plan y excepciones por taller.
-// Panel de administración (admin.html). Los archivos comparten el ámbito
-// global y se cargan en el orden indicado en admin.html.
+// Módulo del panel de administración (admin.html): importa lo que usa de
+// otros archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { abrirModal, elModal, mostrarAviso, showToast } from './modal.js';
+import { cabeceraAdmin, catalogoModulos, esc, fijarCatalogoModulos, nombreModulo } from './planes-datos.js';
+import { MESES_CORTOS, cargarDashboard, hoyISO } from './resumen.js';
+import { abrirFicha360, cargarTalleres, tallerAbierto } from './talleres.js';
 
 // ==========================================================================
 // MÓDULOS DE UN TALLER (modal)
@@ -15,7 +20,7 @@ const TEXTO_ACCION = {
     cambio_plan: 'Cambió de plan', plan_editado: 'Editó el plan'
 };
 
-async function modalModulos(tallerId) {
+export async function modalModulos(tallerId) {
     let data;
     try {
         const res = await fetch(`/admin/talleres/${encodeURIComponent(tallerId)}/modulos`, { headers: cabeceraAdmin() });
@@ -25,7 +30,7 @@ async function modalModulos(tallerId) {
         mostrarAviso(e.message, "error");
         return;
     }
-    catalogoModulos = catalogoModulos.length ? catalogoModulos : data.modulos.map(m => ({ clave: m.clave, nombre: m.nombre, requiere: m.requiere || [] }));
+    fijarCatalogoModulos(catalogoModulos.length ? catalogoModulos : data.modulos.map(m => ({ clave: m.clave, nombre: m.nombre, requiere: m.requiere || [] })));
     window._planesModal = data.planes;
 
     const filas = data.modulos.map(m => {
@@ -79,7 +84,7 @@ async function modalModulos(tallerId) {
 }
 
 // Fecha y nota solo se muestran cuando hay excepción
-function ajustarFilaModulo(radio) {
+export function ajustarFilaModulo(radio) {
     if (!radio) return;
     const fila = radio.closest('.mod-fila');
     const valor = fila.querySelector('input[type=radio]:checked').value;
@@ -88,7 +93,7 @@ function ajustarFilaModulo(radio) {
 }
 
 // Al cambiar de plan, "Según plan (incluido / no incluido)" se actualiza
-function refrescarEtiquetasPlan() {
+export function refrescarEtiquetasPlan() {
     const codigo = elModal('sel-plan-taller').value;
     const plan = (window._planesModal || []).find(p => p.codigo === codigo) || { modulos: [] };
     document.querySelectorAll('#modal-body .mod-fila').forEach(f => {

@@ -1,9 +1,12 @@
 // ==============================================================================
 // modal-aviso.js
 // Modal de aviso reutilizable (resultado de cada acción, centrado con botón OK).
-// Parte de la app principal (index.html). Todos los archivos comparten el
-// ámbito global y se cargan en el orden indicado en index.html.
+// Módulo de la app principal (index.html): importa lo que usa de otros
+// archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { mostrarNotificacion } from './chat-geor.js';
+import { cancelarConfirmacionCierre } from './cierre-ordenes.js';
 
 // ==============================================================================
 // MODAL DE AVISO REUTILIZABLE (centro de pantalla + botón OK)
@@ -17,13 +20,13 @@ const ICONOS_MODAL = {
     info:    '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="11" x2="12" y2="16"/><line x1="12" y1="7.5" x2="12.01" y2="7.5"/></svg>'
 };
 
-function escaparHTML(texto) {
+export function escaparHTML(texto) {
     const div = document.createElement('div');
     div.textContent = String(texto);
     return div.innerHTML;
 }
 
-function mostrarModal({ tipo = 'info', titulo = '', mensaje = '', detalles = [], cargando = false } = {}) {
+export function mostrarModal({ tipo = 'info', titulo = '', mensaje = '', detalles = [], cargando = false } = {}) {
     const overlay = document.getElementById('modal-aviso');
     if (!overlay) { mostrarNotificacion(mensaje, tipo); return; }  // respaldo
 
@@ -69,27 +72,32 @@ function mostrarModal({ tipo = 'info', titulo = '', mensaje = '', detalles = [],
     if (!cargando) btnOk.focus();
 }
 
-function cerrarModal() {
+export function cerrarModal() {
     const overlay = document.getElementById('modal-aviso');
     if (!overlay || overlay.dataset.bloqueado) return;
     overlay.classList.remove('visible');
     overlay.setAttribute('aria-hidden', 'true');
 }
 
-// Teclado: en modo aviso, Escape/Enter cierran. En modo formulario, Enter
-// envía y Escape cancela (así no se cierra por accidente al escribir).
-document.addEventListener('keydown', (e) => {
-    const overlay = document.getElementById('modal-aviso');
-    if (!overlay || !overlay.classList.contains('visible')) return;
-    if (overlay.dataset.modo === 'confirmacion') {
-        // En "¿Cerrar la orden?" el teclado nunca decide: Escape cancela sin guardar
-        if (e.key === 'Escape') { e.preventDefault(); cancelarConfirmacionCierre(); }
-        return;
-    }
-    if (overlay.dataset.modo === 'formulario') {
-        if (e.key === 'Escape') { e.preventDefault(); document.getElementById('modal-btn-cancelar').click(); }
-        else if (e.key === 'Enter' && e.target.tagName !== 'SELECT' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); document.getElementById('modal-btn-ok').click(); }
-        return;
-    }
-    if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); cerrarModal(); }
-});
+
+// Eventos de este archivo: se registran cuando main.js llama a iniciar(),
+// en el mismo orden que antes.
+export function iniciar() {
+    // Teclado: en modo aviso, Escape/Enter cierran. En modo formulario, Enter
+    // envía y Escape cancela (así no se cierra por accidente al escribir).
+    document.addEventListener('keydown', (e) => {
+        const overlay = document.getElementById('modal-aviso');
+        if (!overlay || !overlay.classList.contains('visible')) return;
+        if (overlay.dataset.modo === 'confirmacion') {
+            // En "¿Cerrar la orden?" el teclado nunca decide: Escape cancela sin guardar
+            if (e.key === 'Escape') { e.preventDefault(); cancelarConfirmacionCierre(); }
+            return;
+        }
+        if (overlay.dataset.modo === 'formulario') {
+            if (e.key === 'Escape') { e.preventDefault(); document.getElementById('modal-btn-cancelar').click(); }
+            else if (e.key === 'Enter' && e.target.tagName !== 'SELECT' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); document.getElementById('modal-btn-ok').click(); }
+            return;
+        }
+        if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); cerrarModal(); }
+    });
+}

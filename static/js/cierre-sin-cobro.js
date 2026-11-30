@@ -1,9 +1,12 @@
 // ==============================================================================
 // cierre-sin-cobro.js
 // Cerrar una orden sin cobro (garantía, sin presupuesto, etc.).
-// Parte de la app principal (index.html). Todos los archivos comparten el
-// ámbito global y se cargan en el orden indicado en index.html.
+// Módulo de la app principal (index.html): importa lo que usa de otros
+// archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { cargarBloqueGarantiaCierre, confirmarCerrarOrden } from './garantias.js';
+import { cerrarModal, escaparHTML, mostrarModal } from './modal-aviso.js';
 
 // ==============================================================================
 // CERRAR ORDEN SIN COBRO (botón "Cerrar orden" en la tarjeta del vehículo)
@@ -19,7 +22,7 @@ async function obtenerMotivosCierre() {
 }
 
 // Abre el modal con la lista de motivos. 'boton' trae id, placa y cliente en data-*
-async function abrirCerrarOrden(boton) {
+export async function abrirCerrarOrden(boton) {
     const { id, placa, cliente } = boton.dataset;
     const e = escaparHTML;
     let motivos;
@@ -68,7 +71,7 @@ async function abrirCerrarOrden(boton) {
 }
 
 // Cambia la etiqueta/placeholder del detalle según el motivo elegido
-function ajustarDetalleCierre(select) {
+export function ajustarDetalleCierre(select) {
     const opcion = select.selectedOptions[0];
     const obligatorio = opcion && opcion.dataset.obligatorio === '1';
     const textarea = document.querySelector('#modal-formulario textarea[name="detalle"]');

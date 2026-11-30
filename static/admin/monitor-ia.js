@@ -1,9 +1,13 @@
 // ==============================================================================
 // admin/monitor-ia.js
 // Monitor de la cola de Geor IA: filtros y reprocesar mensajes.
-// Panel de administración (admin.html). Los archivos comparten el ámbito
-// global y se cargan en el orden indicado en admin.html.
+// Módulo del panel de administración (admin.html): importa lo que usa de
+// otros archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
+
+import { confirmarAccion, elModal, mostrarAviso } from './modal.js';
+import { cabeceraAdmin, esc } from './planes-datos.js';
+import { MESES_CORTOS, cargarDashboard, iniciales } from './resumen.js';
 
 // ==========================================================================
 // MONITOR DE IA
@@ -46,13 +50,13 @@ function fechaCola(ts) {
     return `${d.getDate()} ${MESES_CORTOS[d.getMonth()]} ${d.getFullYear()}, ${hora}`;
 }
 
-function filtrarCola(filtro) {
+export function filtrarCola(filtro) {
     filtroCola = filtro;
     document.querySelectorAll('.mon-filtros button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.filtro === filtro)));
     cargarColaIA();
 }
 
-async function cargarColaIA() {
+export async function cargarColaIA() {
     const cont = elModal("lista-cola-ia");
     cont.innerHTML = '<p class="res-vacio-chico">Cargando mensajes...</p>';
     cargarDashboard().then(() => {
@@ -104,7 +108,7 @@ async function cargarColaIA() {
     }
 }
 
-async function reprocesarMensaje(id, confirmar = false) {
+export async function reprocesarMensaje(id, confirmar = false) {
     const enviar = async () => {
         try {
             const res = await fetch(`/admin/cola/${encodeURIComponent(id)}/reprocesar`, { method: "POST", headers: cabeceraAdmin() });

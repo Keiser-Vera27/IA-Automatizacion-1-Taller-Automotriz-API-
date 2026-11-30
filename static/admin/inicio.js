@@ -1,12 +1,19 @@
 // ==============================================================================
 // admin/inicio.js
 // Arranque del panel: se carga al final, cuando ya existen todas las funciones.
-// Panel de administración (admin.html). Los archivos comparten el ámbito
-// global y se cargan en el orden indicado en admin.html.
+// Módulo del panel de administración (admin.html): importa lo que usa de
+// otros archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
 
-// Al abrir la página: si hay una sesión guardada, entra directo
-(async () => {
-    const token = localStorage.getItem("admin_token");
-    if (token) await verificarAcceso(token);
-})();
+import { verificarAcceso } from './sesion.js';
+
+
+// Eventos de este archivo: se registran cuando main.js llama a iniciar(),
+// en el mismo orden que antes.
+export function iniciar() {
+    // Al abrir la página: si hay una sesión guardada, entra directo
+    (async () => {
+        const token = localStorage.getItem("admin_token");
+        if (token) await verificarAcceso(token);
+    })();
+}
