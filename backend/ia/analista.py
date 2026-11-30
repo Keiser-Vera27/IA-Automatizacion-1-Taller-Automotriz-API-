@@ -6,7 +6,7 @@ herramientas (funciones de reporte) y redacta la respuesta con la IA.
 import json
 
 from backend.core.normalizacion import normalizar_placa
-from backend.ia.proveedores import MODELO_DEEPSEEK, MODELO_GROQ, deepseek_client, groq_client
+from backend.ia.proveedores import elegir_herramienta_con_respaldo, hay_respaldo, redactar_con_respaldo
 
 # ==============================================================================
 # GERENTE ANALÍTICO 
@@ -201,34 +201,24 @@ def responder_consulta_analitica(cliente_seguro, texto_usuario: str, taller_id) 
         "Si la pregunta no menciona mes/año explícito para técnicos, usa el mes y año actuales."
     )
 
-    def _decidir_funcion(cliente_ia, modelo):
-        return cliente_ia.chat.completions.create(
-            model=modelo,
-            messages=[
-                {"role": "system", "content": instruccion_sistema},
-                {"role": "user", "content": texto_usuario},
-            ],
-            tools=HERRAMIENTAS_REPORTES,
-            tool_choice="auto",
-        )
-
     llamada_nombre = None
     args = {}
     texto_directo = None
 
     try:
-        resp = _decidir_funcion(groq_client, MODELO_GROQ)
-    except Exception as e_groq:
-        print(f"Groq falló decidiendo la consulta analítica: {e_groq}")
-        if not deepseek_client:
+        msj = elegir_herramienta_con_respaldo(
+            [
+                {"role": "system", "content": instruccion_sistema},
+                {"role": "user", "content": texto_usuario},
+            ],
+            HERRAMIENTAS_REPORTES,
+        )
+    except Exception as e:
+        print(f"La IA no pudo decidir la consulta analítica: {e}")
+        if not hay_respaldo():
             return "El asistente de IA no está disponible en este momento. Intenta de nuevo en unos minutos."
-        try:
-            resp = _decidir_funcion(deepseek_client, MODELO_DEEPSEEK)
-        except Exception as e_ds:
-            print(f"DeepSeek también falló decidiendo la consulta analítica: {e_ds}")
-            return "El asistente de IA no está disponible en este momento (ni el proveedor principal ni el de respaldo). Intenta de nuevo en unos minutos."
+        return "El asistente de IA no está disponible en este momento (ni el proveedor principal ni el de respaldo). Intenta de nuevo en unos minutos."
 
-    msj = resp.choices[0].message
     if msj.tool_calls:
         llamada_nombre = msj.tool_calls[0].function.name
         args = json.loads(msj.tool_calls[0].function.arguments or "{}")
@@ -261,17 +251,9 @@ def responder_consulta_analitica(cliente_seguro, texto_usuario: str, taller_id) 
     ]
 
     try:
-        resp_final = groq_client.chat.completions.create(model=MODELO_GROQ, messages=mensajes_redaccion)
-        return resp_final.choices[0].message.content
+        return redactar_con_respaldo(mensajes_redaccion)
     except Exception as e:
-        print(f"Groq falló redactando la respuesta final: {e}")
-
-    if deepseek_client:
-        try:
-            resp_final = deepseek_client.chat.completions.create(model=MODELO_DEEPSEEK, messages=mensajes_redaccion)
-            return resp_final.choices[0].message.content
-        except Exception as e:
-            print(f"DeepSeek también falló redactando la respuesta final: {e}")
+        print(f"Ningún proveedor de IA pudo redactar la respuesta final: {e}")
 
     # Última red de seguridad: mostrar el dato crudo sin redacción de IA.
     return formatear_resultado_sin_ia(llamada_nombre, resultado_funcion)

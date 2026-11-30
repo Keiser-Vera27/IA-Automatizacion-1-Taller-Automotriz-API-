@@ -3,12 +3,11 @@ Cotizaciones: totales, enlace público, mensaje para el cliente y
 aplicación de la cotización aprobada a la orden.
 """
 
-import os
 import re
 from datetime import datetime
 from fastapi import HTTPException, Request
 
-from backend.core.config import supabase
+from backend.core.config import URL_PUBLICA, supabase
 from backend.core.normalizacion import _num, _sin_tildes
 from backend.core.tiempo import ZONA_ECUADOR, ahora_utc_str
 from backend.servicios.materiales import materiales_segun_modulos, registrar_materiales_en_orden
@@ -42,7 +41,7 @@ def url_publica(request: Request) -> str:
     """Dirección pública del sistema (para los links que se mandan al cliente).
     Se puede fijar con la variable de entorno URL_PUBLICA; si no, se arma con
     los encabezados del proxy de Render (https)."""
-    fija = os.getenv("URL_PUBLICA")
+    fija = URL_PUBLICA
     if fija:
         return fija.rstrip("/")
     proto = request.headers.get("x-forwarded-proto") or request.url.scheme

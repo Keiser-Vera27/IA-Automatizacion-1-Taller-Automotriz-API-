@@ -1,9 +1,12 @@
 """
-Construcción del prompt que extrae una orden de trabajo de un texto libre.
+Prompts de la IA: extracción de órdenes desde texto libre y clasificación
+de la intención de cada mensaje. Ningún endpoint escribe prompts.
 """
 
+from datetime import date
 
 from backend.core.config import supabase
+from backend.core.tiempo import DIAS_SEMANA_ES
 from backend.servicios.modulos import modulo_activo
 
 def construir_prompt_extraccion(taller_id, texto: str, nombres_tecnicos: list[str]) -> str:
@@ -143,3 +146,39 @@ def construir_prompt_extraccion(taller_id, texto: str, nombres_tecnicos: list[st
     Mensaje: "{texto}"
     """
     return prompt
+
+
+def construir_prompt_enrutador(texto_usuario: str, hoy_ec: date) -> str:
+    """
+    Prompt que clasifica la intención de un mensaje: registro, consulta,
+    generar_orden u ordenes_dia. Incluye la fecha de hoy en Ecuador para que
+    la IA resuelva "ayer", "el viernes", etc. (reglas + ejemplos few-shot).
+    """
+    hoy_txt = f"{DIAS_SEMANA_ES[hoy_ec.weekday()]} {hoy_ec.isoformat()}"
+
+    return f"""
+    Eres el enrutador principal de un sistema de gestión de taller automotriz.
+    Tu única tarea es clasificar la intención del texto en una de estas cuatro categorías: 'registro', 'consulta', 'generar_orden' u 'ordenes_dia'.
+    Hoy es {hoy_txt} (hora de Ecuador).
+
+    REGLAS CRÍTICAS DE CLASIFICACIÓN:
+    1. REGISTRO (Por defecto para ingresos): El usuario proporciona información que debe guardarse.
+       - IMPORTANTE: La sola presencia de un vehículo, cliente, placa o diagnóstico implica un REGISTRO de entrada.
+       - NUNCA clasifiques como 'generar_orden' o 'consulta' a menos que el usuario pida explícitamente buscar, imprimir o descargar.
+    2. CONSULTA: El usuario pregunta por datos históricos o estadísticas (ej. ¿cuándo vino?, ¿cuánto gastó?).
+    3. GENERAR_ORDEN: El usuario pide EXPLÍCITAMENTE imprimir, descargar, generar factura u orden de un vehículo que YA existe.
+    4. ORDENES_DIA: El usuario pide VER o DESCARGAR las órdenes cerradas/entregadas de un DÍA concreto,
+       o el cierre/cuadre de caja de un día. Devuelve en "fecha" ese día en formato YYYY-MM-DD.
+
+    EJEMPLOS DE CLASIFICACIÓN:
+    - "Ingresa el Spark GSC8797 por falla de freno" -> {{"accion": "registro", "placa": "", "fecha": ""}}
+    - "Chevrolet Spark blanco Placa GSC8797, Jeferson Laje quiere escaneo" -> {{"accion": "registro", "placa": "", "fecha": ""}}
+    - "¿Cuándo vino el carro placa GSC8797?" -> {{"accion": "consulta", "placa": "", "fecha": ""}}
+    - "Genera la orden de trabajo para GSC8797" -> {{"accion": "generar_orden", "placa": "GSC8797", "fecha": ""}}
+    - "Imprime la ficha del cliente" -> {{"accion": "generar_orden", "placa": "", "fecha": ""}}
+    - "Dame las órdenes cerradas el 3 de septiembre de 2026" -> {{"accion": "ordenes_dia", "placa": "", "fecha": "2026-09-03"}}
+    - "Necesito el cierre de caja de ayer" -> {{"accion": "ordenes_dia", "placa": "", "fecha": "<fecha de ayer>"}}
+
+    Responde ESTRICTAMENTE en formato JSON válido con las claves "accion", "placa" y "fecha".
+    Texto: "{texto_usuario}"
+    """

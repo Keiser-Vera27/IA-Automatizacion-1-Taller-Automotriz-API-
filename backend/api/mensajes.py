@@ -10,9 +10,9 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from backend.core.config import supabase
 from backend.core.normalizacion import normalizar_placa
 from backend.core.seguridad import obtener_cliente_seguro
-from backend.core.tiempo import DIAS_SEMANA_ES, ZONA_ECUADOR, ahora_utc_str, validar_fecha_iso
+from backend.core.tiempo import ZONA_ECUADOR, ahora_utc_str, validar_fecha_iso
 from backend.ia.analista import responder_consulta_analitica
-from backend.ia.prompts import construir_prompt_extraccion
+from backend.ia.prompts import construir_prompt_enrutador, construir_prompt_extraccion
 from backend.ia.proveedores import generar_json_con_respaldo
 from backend.modelos.ordenes import (
     ClasificacionMensaje,
@@ -54,35 +54,7 @@ async def procesar_mensaje_unificado(solicitud: SolicitudUnificada, background_t
 
     # Fecha de hoy en Ecuador: la IA la necesita para resolver "ayer", "el viernes", etc.
     hoy_ec = datetime.now(ZONA_ECUADOR).date()
-    hoy_txt = f"{DIAS_SEMANA_ES[hoy_ec.weekday()]} {hoy_ec.isoformat()}"
-
-    # PROMPT BLINDADO CON REGLAS Y FEW-SHOT (Ejemplos)
-    prompt_router = f"""
-    Eres el enrutador principal de un sistema de gestión de taller automotriz.
-    Tu única tarea es clasificar la intención del texto en una de estas cuatro categorías: 'registro', 'consulta', 'generar_orden' u 'ordenes_dia'.
-    Hoy es {hoy_txt} (hora de Ecuador).
-
-    REGLAS CRÍTICAS DE CLASIFICACIÓN:
-    1. REGISTRO (Por defecto para ingresos): El usuario proporciona información que debe guardarse.
-       - IMPORTANTE: La sola presencia de un vehículo, cliente, placa o diagnóstico implica un REGISTRO de entrada.
-       - NUNCA clasifiques como 'generar_orden' o 'consulta' a menos que el usuario pida explícitamente buscar, imprimir o descargar.
-    2. CONSULTA: El usuario pregunta por datos históricos o estadísticas (ej. ¿cuándo vino?, ¿cuánto gastó?).
-    3. GENERAR_ORDEN: El usuario pide EXPLÍCITAMENTE imprimir, descargar, generar factura u orden de un vehículo que YA existe.
-    4. ORDENES_DIA: El usuario pide VER o DESCARGAR las órdenes cerradas/entregadas de un DÍA concreto,
-       o el cierre/cuadre de caja de un día. Devuelve en "fecha" ese día en formato YYYY-MM-DD.
-
-    EJEMPLOS DE CLASIFICACIÓN:
-    - "Ingresa el Spark GSC8797 por falla de freno" -> {{"accion": "registro", "placa": "", "fecha": ""}}
-    - "Chevrolet Spark blanco Placa GSC8797, Jeferson Laje quiere escaneo" -> {{"accion": "registro", "placa": "", "fecha": ""}}
-    - "¿Cuándo vino el carro placa GSC8797?" -> {{"accion": "consulta", "placa": "", "fecha": ""}}
-    - "Genera la orden de trabajo para GSC8797" -> {{"accion": "generar_orden", "placa": "GSC8797", "fecha": ""}}
-    - "Imprime la ficha del cliente" -> {{"accion": "generar_orden", "placa": "", "fecha": ""}}
-    - "Dame las órdenes cerradas el 3 de septiembre de 2026" -> {{"accion": "ordenes_dia", "placa": "", "fecha": "2026-09-03"}}
-    - "Necesito el cierre de caja de ayer" -> {{"accion": "ordenes_dia", "placa": "", "fecha": "<fecha de ayer>"}}
-
-    Responde ESTRICTAMENTE en formato JSON válido con las claves "accion", "placa" y "fecha".
-    Texto: "{texto_usuario}"
-    """
+    prompt_router = construir_prompt_enrutador(texto_usuario, hoy_ec)
 
     fecha_ia = ""
     if solicitud.borrador:

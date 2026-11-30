@@ -7,12 +7,11 @@ import base64
 import hashlib
 import hmac
 import json
-import os
 import time
 from fastapi import HTTPException
 from postgrest.exceptions import APIError
 
-from backend.core.config import supabase
+from backend.core.config import SUPABASE_KEY, supabase
 from backend.core.normalizacion import _sin_tildes
 
 # Estados de la cola agrupados para el monitor del panel
@@ -29,7 +28,7 @@ ESTADOS_NO_REPROCESABLES = ("Procesado", "Pendiente", "Procesando")
 # firma HMAC. Al completar los datos en el modal, el navegador lo reenvía y el
 # backend verifica la firma: así no se vuelve a llamar a la IA y nadie puede
 # alterar los datos extraídos ni usarlos en otro taller.
-_CLAVE_BORRADOR = hashlib.sha256(f"borrador-orden:{os.getenv('SUPABASE_SERVICE_ROLE_KEY', '')}".encode()).digest()
+_CLAVE_BORRADOR = hashlib.sha256(f"borrador-orden:{SUPABASE_KEY or ''}".encode()).digest()
 VIGENCIA_BORRADOR_SEG = 30 * 60
 
 def firmar_borrador(taller_id, texto: str, resultado: dict) -> str:
