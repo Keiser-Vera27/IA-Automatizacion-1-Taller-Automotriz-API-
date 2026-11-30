@@ -110,3 +110,16 @@ def test_solo_los_repositorios_consultan_supabase():
             if patron.search(linea):
                 fuera.append(f"{relativo}:{n}: {linea.strip()}")
     assert not fuera, "Consultas a Supabase fuera de backend/repositorios/:\n" + "\n".join(fuera)
+
+
+def test_las_rutas_son_delgadas():
+    """Una ruta solo valida el acceso y llama a un servicio: si crece, su lógica va a servicios/."""
+    largas = []
+    for archivo in (RAIZ / "api").glob("*.py"):
+        for nodo in ast.parse(archivo.read_text(encoding="utf-8")).body:
+            es_ruta = isinstance(nodo, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(
+                isinstance(d, ast.Call) and getattr(d.func, "value", None) is not None
+                and getattr(d.func.value, "id", "") == "router" for d in nodo.decorator_list)
+            if es_ruta and nodo.end_lineno - nodo.lineno + 1 > 40:
+                largas.append(f"{archivo.name}:{nodo.name} ({nodo.end_lineno - nodo.lineno + 1} líneas)")
+    assert not largas, "Rutas con lógica de negocio adentro:\n" + "\n".join(largas)

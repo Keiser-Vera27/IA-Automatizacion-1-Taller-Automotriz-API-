@@ -4,6 +4,7 @@ crea el cliente de Supabase con permisos de servicio.
 """
 
 import os
+
 from dotenv import load_dotenv
 from supabase import Client, create_client
 

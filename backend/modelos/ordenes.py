@@ -4,8 +4,9 @@ que llegan desde la app (incluida la clasificación que devuelve la IA).
 """
 
 import re
-from pydantic import BaseModel, Field, field_validator
 from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator
 
 from backend.core.normalizacion import normalizar_placa
 

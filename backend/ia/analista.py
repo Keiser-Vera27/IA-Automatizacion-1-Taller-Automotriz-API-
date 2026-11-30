@@ -6,9 +6,12 @@ herramientas (funciones de reporte) y redacta la respuesta con la IA.
 import json
 
 from backend.core.normalizacion import normalizar_placa
-from backend.ia.proveedores import elegir_herramienta_con_respaldo, hay_respaldo, redactar_con_respaldo
-from backend.repositorios import analitica as repo_analitica
-from backend.repositorios import reparaciones as repo_reparaciones
+from backend.ia.proveedores import (
+    elegir_herramienta_con_respaldo,
+    hay_respaldo,
+    redactar_con_respaldo,
+)
+from backend.repositorios import analitica as repo_analitica, reparaciones as repo_reparaciones
 
 # ==============================================================================
 # GERENTE ANALÍTICO 

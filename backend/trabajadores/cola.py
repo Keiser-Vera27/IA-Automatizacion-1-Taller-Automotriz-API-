@@ -11,7 +11,7 @@ from backend.ia.proveedores import generar_json_con_respaldo
 from backend.modelos.ordenes import ClasificacionMensaje
 from backend.repositorios import cola_mensajes as repo_cola
 from backend.servicios.cola import obtener_datos_pre_extraidos
-from backend.servicios.registros import ContextoMensaje, aplicar_registro
+from backend.servicios.registros import aplicar_registro, ContextoMensaje
 from backend.servicios.tecnicos import obtener_tecnicos_registrados
 
 # ==============================================================================

@@ -5,8 +5,6 @@ cierre, lista de trabajos, validación completa y cierre sin cobro.
 
 import re
 
-from backend.repositorios import catalogo as repo_catalogo
-from backend.repositorios import reparaciones as repo_reparaciones
 from backend.core.normalizacion import (
     _sin_tildes,
     normalizar_kilometraje,
@@ -15,6 +13,7 @@ from backend.core.normalizacion import (
     validar_identificacion_ec,
 )
 from backend.core.tiempo import _instante
+from backend.repositorios import catalogo as repo_catalogo, reparaciones as repo_reparaciones
 from backend.servicios.garantias import buscar_garantia
 from backend.servicios.materiales import materiales_segun_modulos, total_materiales_cobrables
 from backend.servicios.tecnicos import canonizar_tecnico

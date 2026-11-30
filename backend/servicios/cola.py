@@ -8,11 +8,14 @@ import hashlib
 import hmac
 import json
 import time
+
 from fastapi import HTTPException
 
 from backend.core.config import SUPABASE_KEY
 from backend.core.normalizacion import _sin_tildes
+from backend.modelos.ordenes import SolicitudUnificada, TrabajoTaller
 from backend.repositorios import cola_mensajes as repo_cola
+from backend.servicios.ordenes import CAMPOS_EDITABLES_ORDEN, CAMPOS_VACIABLES_ORDEN
 
 # Solo se reprocesan mensajes que fallaron o se bloquearon: reprocesar uno ya
 # procesado (o que está en curso) podría registrar la misma orden dos veces.
@@ -94,3 +97,28 @@ def aplicar_precios_corregidos(rep: dict, precios: dict | None):
 # Estado de la cola para un cierre rechazado por datos faltantes (no se reintenta:
 # el usuario debe reenviar el mensaje con los datos completos)
 ESTADO_COLA_INCOMPLETO = "Incompleto (faltan datos para cerrar)"
+
+
+def leer_borrador_confirmado(solicitud: SolicitudUnificada, taller_id) -> tuple[str, dict]:
+    """
+    Paso 2 de la validación: el usuario completó en la ventana los datos que
+    faltaban. Verifica la firma del borrador y le aplica lo completado, los
+    precios corregidos y la decisión de cierre. Devuelve (texto, resultado).
+    """
+    borrador = verificar_borrador(solicitud.borrador, taller_id)
+    texto_usuario, resultado = borrador["texto"], borrador["resultado"]
+    if resultado.get("tipo") == "reparacion" and resultado.get("reparacion"):
+        # Un campo opcional del ingreso puede llegar vacío a propósito
+        # (el usuario borró un dato mal escrito para completarlo al cierre)
+        completados = {}
+        for k, v in (solicitud.datos_confirmados or {}).items():
+            valor = str(v or "").strip()
+            if k in CAMPOS_EDITABLES_ORDEN and (valor or k in CAMPOS_VACIABLES_ORDEN):
+                completados[k] = valor
+        # Se revalida con el modelo (normaliza la placa, etc.)
+        resultado["reparacion"] = TrabajoTaller.model_validate({**resultado["reparacion"], **completados}).model_dump()
+        aplicar_precios_corregidos(resultado["reparacion"], solicitud.precios)
+        # Decisión del usuario en la ventana de confirmación de cierre
+        if solicitud.decision_cierre:
+            resultado["reparacion"]["cierra"] = solicitud.decision_cierre == "cerrar"
+    return texto_usuario, resultado

@@ -3,8 +3,8 @@ Técnicos registrados del taller y unificación de sus nombres.
 """
 
 
-from backend.repositorios import tecnicos as repo_tecnicos
 from backend.core.normalizacion import normalizar_nombre_tecnico
+from backend.repositorios import tecnicos as repo_tecnicos
 
 # ==============================================================================
 # TÉCNICOS REGISTRADOS Y VALIDACIÓN DE ÓRDENES DE TRABAJO

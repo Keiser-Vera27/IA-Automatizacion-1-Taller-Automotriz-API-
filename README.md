@@ -49,6 +49,7 @@ Reglas que se verifican en `tests/test_arquitectura.py`:
 3. Solo `backend/ia/proveedores.py` conoce a Groq y DeepSeek.
 4. Solo `backend/core/config.py` lee variables de entorno.
 5. Solo `backend/repositorios/` consulta Supabase.
+6. Ninguna ruta pasa de 40 líneas: valida el acceso y llama a un servicio.
 
 ### Dónde va cada cosa nueva
 

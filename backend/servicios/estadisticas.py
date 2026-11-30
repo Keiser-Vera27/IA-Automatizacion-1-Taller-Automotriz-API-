@@ -5,12 +5,17 @@ de ingresos, garantías, órdenes abiertas y alertas de inventario.
 
 from datetime import date, datetime, timedelta
 
+from fastapi import HTTPException
+
 from backend.core.normalizacion import _sin_tildes
-from backend.core.tiempo import ZONA_ECUADOR, fecha_ecuador, limites_dia_ecuador
-from backend.repositorios import catalogo as repo_catalogo
-from backend.repositorios import gastos as repo_gastos
-from backend.repositorios import inventario as repo_inventario
-from backend.repositorios import reparaciones as repo_reparaciones
+from backend.core.tiempo import fecha_ecuador, limites_dia_ecuador, ZONA_ECUADOR
+from backend.repositorios import (
+    catalogo as repo_catalogo,
+    gastos as repo_gastos,
+    inventario as repo_inventario,
+    reparaciones as repo_reparaciones,
+)
+from backend.servicios.modulos import modulos_activos
 from backend.servicios.ordenes import ESTADO_CERRADO_SIN_COBRO, MOTIVOS_CIERRE_SIN_COBRO
 
 # ==============================================================================
@@ -254,4 +259,47 @@ def alertas_inventario(taller_id) -> dict:
         "por_agotarse": por_agotarse[:8], "por_agotarse_total": len(por_agotarse),
         "sin_movimiento_total": len(quietos), "sin_movimiento_valor": round(sum(q["valor"] for q in quietos), 2),
         "sin_movimiento": quietos[:5], "dias_sin_movimiento": DIAS_SIN_MOVIMIENTO,
+    }
+
+
+def tablero(desde: str | None, hasta: str | None, taller_id):
+    """Tablero del taller para un periodo: ingresos, comparación, garantías y alertas."""
+    hoy = datetime.now(ZONA_ECUADOR).date()
+    try:
+        desde_d = datetime.strptime(desde, "%Y-%m-%d").date() if desde else hoy.replace(day=1)
+        hasta_d = datetime.strptime(hasta, "%Y-%m-%d").date() if hasta else hoy
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Fechas inválidas (formato AAAA-MM-DD).")
+    if desde_d > hasta_d:
+        raise HTTPException(status_code=400, detail="La fecha 'desde' no puede ser mayor que 'hasta'.")
+    if (hasta_d - desde_d).days + 1 > MAX_DIAS_DASHBOARD:
+        raise HTTPException(status_code=400, detail="El período máximo es de 3 años.")
+
+    actual = resumen_periodo(taller_id, desde_d, hasta_d)
+    ant_desde, ant_hasta = periodo_anterior(desde_d, hasta_d)
+    anterior = resumen_periodo(taller_id, ant_desde, ant_hasta, detalle=False)
+
+    # La serie anterior se alinea por posición (día 1 con día 1, semana 1 con semana 1)
+    n = len(actual["etiquetas"])
+    serie_anterior = (anterior["serie_ingresos"] + [None] * n)[:n]
+
+    activos = modulos_activos(taller_id)
+    return {
+        "periodo": {"desde": desde_d.isoformat(), "hasta": hasta_d.isoformat(),
+                    "texto": texto_rango(desde_d, hasta_d), "granularidad": actual["granularidad"]},
+        "anterior": {"desde": ant_desde.isoformat(), "hasta": ant_hasta.isoformat(),
+                     "texto": texto_rango(ant_desde, ant_hasta)},
+        "kpis": {k: {"valor": actual[k], "anterior": anterior[k]}
+                 for k in ("facturado", "egresos", "neto", "atendidos", "ticket")},
+        "ingresados": actual["ingresados"],
+        "serie": {"etiquetas": actual["etiquetas"], "ingresos": actual["serie_ingresos"],
+                  "egresos": actual["serie_egresos"], "ingresos_anterior": serie_anterior},
+        "servicios": actual["servicios"],
+        "fugas": {
+            "abiertas": ordenes_abiertas(taller_id),
+            "sin_cobro": actual["sin_cobro"],
+            "garantias": (garantias_periodo(taller_id, actual["inicio_utc"], actual["fin_utc"])
+                          if "control_garantias" in activos else None),
+        },
+        "inventario": alertas_inventario(taller_id) if "inventario" in activos else None,
     }

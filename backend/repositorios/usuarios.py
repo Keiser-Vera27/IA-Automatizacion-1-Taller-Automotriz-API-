@@ -6,7 +6,7 @@ Es el único lugar del sistema que habla con Supabase Auth.
 
 from supabase import create_client
 
-from backend.core.config import SUPABASE_ANON_KEY, SUPABASE_URL, supabase
+from backend.core.config import supabase, SUPABASE_ANON_KEY, SUPABASE_URL
 
 
 def iniciar_sesion(email: str, password: str) -> str:

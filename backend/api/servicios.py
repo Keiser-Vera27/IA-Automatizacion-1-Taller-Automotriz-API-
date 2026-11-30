@@ -3,10 +3,10 @@ Rutas del catálogo de servicios, sus garantías y materiales.
 """
 
 import re
+
 from fastapi import APIRouter, HTTPException, Request
 from postgrest.exceptions import APIError
 
-from backend.servicios.acceso import obtener_cliente_seguro
 from backend.modelos.servicios import (
     ConfigMaterialesServicio,
     GarantiaServicio,
@@ -14,9 +14,12 @@ from backend.modelos.servicios import (
     NuevoMaterialServicio,
     NuevoServicio,
 )
-from backend.repositorios import catalogo as repo_catalogo
-from backend.repositorios import inventario as repo_inventario
-from backend.repositorios import talleres as repo_talleres
+from backend.repositorios import (
+    catalogo as repo_catalogo,
+    inventario as repo_inventario,
+    talleres as repo_talleres,
+)
+from backend.servicios.acceso import obtener_cliente_seguro
 from backend.servicios.catalogo import _error_migracion_materiales, _servicio_del_taller
 from backend.servicios.garantias import obtener_garantia_taller
 from backend.servicios.modulos import exigir_modulo, modulo_activo

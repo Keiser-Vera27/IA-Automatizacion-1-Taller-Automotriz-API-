@@ -5,9 +5,11 @@ descuentan (o devuelven) del inventario.
 
 from backend.core.normalizacion import _entero_o_none, _num, _sin_tildes
 from backend.core.tiempo import _instante
-from backend.repositorios import catalogo as repo_catalogo
-from backend.repositorios import inventario as repo_inventario
-from backend.repositorios import reparaciones as repo_reparaciones
+from backend.repositorios import (
+    catalogo as repo_catalogo,
+    inventario as repo_inventario,
+    reparaciones as repo_reparaciones,
+)
 from backend.servicios.modulos import modulo_activo
 
 # ------------------------------------------------------------------------------

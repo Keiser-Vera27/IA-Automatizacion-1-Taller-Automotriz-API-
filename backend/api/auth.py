@@ -4,8 +4,8 @@ Rutas de inicio de sesión.
 
 from fastapi import APIRouter
 
-from backend.repositorios import usuarios as repo_usuarios
 from backend.modelos.auth import LoginRequest
+from backend.repositorios import usuarios as repo_usuarios
 
 router = APIRouter()
 

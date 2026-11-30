@@ -4,6 +4,7 @@ no sabe qué proveedor responde: solo llama a las funciones de este módulo.
 """
 
 import json
+
 from openai import OpenAI as ClienteOpenAICompatible
 
 from backend.core.config import DEEPSEEK_API_KEY, GROQ_API_KEY

@@ -5,9 +5,8 @@ de la intención de cada mensaje. Ningún endpoint escribe prompts.
 
 from datetime import date
 
-from backend.repositorios import catalogo as repo_catalogo
-from backend.repositorios import inventario as repo_inventario
 from backend.core.tiempo import DIAS_SEMANA_ES
+from backend.repositorios import catalogo as repo_catalogo, inventario as repo_inventario
 from backend.servicios.modulos import modulo_activo
 
 def construir_prompt_extraccion(taller_id, texto: str, nombres_tecnicos: list[str]) -> str:

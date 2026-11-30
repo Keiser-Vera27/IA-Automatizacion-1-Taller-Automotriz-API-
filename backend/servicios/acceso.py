@@ -4,6 +4,7 @@ taller del usuario, revisa la suscripción y entrega un cliente con sus permisos
 """
 
 from datetime import datetime
+
 from fastapi import HTTPException, Request
 
 from backend.repositorios import talleres, usuarios
@@ -75,3 +76,8 @@ def obtener_superadmin(request: Request) -> str:
     # Para el historial de cambios de módulos (quién hizo cada cambio)
     request.state.admin_email = email_admin
     return token
+
+
+def email_del_admin(request: Request) -> str | None:
+    """Correo del superadmin autenticado (lo guarda obtener_superadmin)."""
+    return getattr(request.state, "admin_email", None)

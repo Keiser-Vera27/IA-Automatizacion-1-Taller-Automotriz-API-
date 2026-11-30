@@ -12,9 +12,11 @@ from dataclasses import dataclass
 from postgrest.exceptions import APIError
 
 from backend.core.normalizacion import _sin_tildes, normalizar_kilometraje
-from backend.repositorios import gastos as repo_gastos
-from backend.repositorios import inventario as repo_inventario
-from backend.repositorios import reparaciones as repo_reparaciones
+from backend.repositorios import (
+    gastos as repo_gastos,
+    inventario as repo_inventario,
+    reparaciones as repo_reparaciones,
+)
 from backend.servicios.cola import ESTADO_COLA_INCOMPLETO
 from backend.servicios.garantias import calcular_garantia
 from backend.servicios.materiales import (

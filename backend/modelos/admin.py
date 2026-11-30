@@ -4,8 +4,9 @@ planes, módulos y pagos.
 """
 
 from datetime import date
-from pydantic import BaseModel, EmailStr, Field
 from typing import Literal
+
+from pydantic import BaseModel, EmailStr, Field
 
 # ==============================================================================
 # PANEL DE ADMINISTRACIÓN GLOBAL

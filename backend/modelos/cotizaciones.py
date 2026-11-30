@@ -2,8 +2,9 @@
 Esquemas de cotizaciones y de los avisos de respuesta del cliente.
 """
 
-from pydantic import BaseModel, Field
 from typing import Literal
+
+from pydantic import BaseModel, Field
 
 class ItemCotizacion(BaseModel):
     tipo: Literal["servicio", "repuesto", "otro"] = "otro"

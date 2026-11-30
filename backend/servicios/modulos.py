@@ -4,10 +4,12 @@ con caché y dependencias entre módulos.
 """
 
 import time
-from fastapi import HTTPException, Request
 
-from backend.repositorios import modulos as repo_modulos, talleres as repo_talleres
+from fastapi import HTTPException
+
 from backend.core.tiempo import hoy_ecuador_str
+from backend.modelos.admin import ModulosTallerRequest, PlanRequest
+from backend.repositorios import modulos as repo_modulos, talleres as repo_talleres
 
 # ==============================================================================
 # MÓDULOS POR TALLER (qué funciones tiene cada taller según su plan)
@@ -190,11 +192,11 @@ def catalogo_modulos() -> list[dict]:
             for k, v in MODULOS.items()]
 
 
-def registrar_historial_modulos(request: Request, filas: list[dict]):
+def registrar_historial_modulos(admin_email: str | None, filas: list[dict]):
     """Deja constancia de cada cambio. Nunca bloquea la operación principal."""
     if not filas:
         return
-    email = getattr(request.state, "admin_email", None) or "admin"
+    email = admin_email or "admin"
     try:
         repo_modulos.registrar_historial([{**f, "admin_email": email} for f in filas])
     except Exception as e:
@@ -252,3 +254,119 @@ def estado_modulos_taller(taller_id: str) -> dict:
         "modulos": modulos,
         "historial": historial,
     }
+
+
+def actualizar_plan(codigo: str, datos: PlanRequest, admin_email):
+    """Cambia precios y módulos de un plan."""
+    try:
+        actual = next((p for p in leer_planes() if p["codigo"] == codigo), None)
+    except Exception as e:
+        error_migracion_planes(e)
+    if not actual:
+        raise HTTPException(status_code=404, detail="Ese plan no existe")
+
+    nuevos = set(datos.modulos)
+    desconocidos = nuevos - set(MODULOS)
+    if desconocidos:
+        raise HTTPException(status_code=400, detail=f"Módulos desconocidos: {', '.join(sorted(desconocidos))}")
+    problema = validar_dependencias(nuevos)
+    if problema:
+        raise HTTPException(status_code=400, detail=problema)
+
+    repo_modulos.actualizar_plan(codigo, {
+        "nombre": datos.nombre.strip(),
+        "precio_mensual": round(datos.precio_mensual, 2),
+        "precio_trimestral": round(datos.precio_trimestral, 2),
+        "precio_anual": round(datos.precio_anual, 2),
+    })
+
+    antes = set(actual["modulos"])
+    if nuevos != antes:
+        repo_modulos.borrar_modulos_del_plan(codigo)
+        if nuevos:
+            repo_modulos.agregar_modulos_al_plan([{"plan_codigo": codigo, "modulo": m} for m in sorted(nuevos)])
+
+    detalle = []
+    if nuevos - antes:
+        detalle.append("agregó " + ", ".join(MODULOS[m]["nombre"] for m in sorted(nuevos - antes)))
+    if antes - nuevos:
+        detalle.append("quitó " + ", ".join(MODULOS[m]["nombre"] for m in sorted(antes - nuevos)))
+    precios_antes = tuple(float(actual[f"precio_{p}"] or 0) for p in PERIODOS_FACTURACION)
+    precios_nuevos = (datos.precio_mensual, datos.precio_trimestral, datos.precio_anual)
+    if tuple(round(x, 2) for x in precios_nuevos) != tuple(round(x, 2) for x in precios_antes):
+        detalle.append("precios " + " / ".join(f"${x:.2f}" for x in precios_nuevos))
+    if datos.nombre.strip() != actual["nombre"]:
+        detalle.append(f"nombre '{actual['nombre']}' -> '{datos.nombre.strip()}'")
+    if detalle:
+        registrar_historial_modulos(admin_email, [{"plan_codigo": codigo, "accion": "plan_editado", "detalle": "; ".join(detalle)}])
+
+    invalidar_cache_modulos()   # afecta a todos los talleres de ese plan
+    return {"status": "éxito", "planes": leer_planes()}
+
+
+def guardar_modulos_taller(taller_id: str, datos: ModulosTallerRequest, admin_email):
+    """Guarda el plan y las excepciones de módulos de un taller."""
+    try:
+        actual = estado_modulos_taller(taller_id)
+    except HTTPException:
+        raise
+    except Exception as e:
+        error_migracion_planes(e)
+
+    hoy = hoy_ecuador_str()
+    planes = {p["codigo"]: p for p in actual["planes"]}
+    plan_nuevo = datos.plan_codigo or actual["taller"]["plan_codigo"]
+    if plan_nuevo not in planes:
+        raise HTTPException(status_code=400, detail=f"El plan '{plan_nuevo}' no existe")
+
+    # 1) Validar TODO antes de escribir nada
+    excepciones = {m["clave"]: m for m in actual["modulos"] if m["estado"] != "plan"}
+    nuevas: dict[str, dict | None] = {}          # modulo -> fila nueva (None = quitar excepción)
+    for a in datos.ajustes:
+        if a.modulo not in MODULOS:
+            raise HTTPException(status_code=400, detail=f"Módulo desconocido: {a.modulo}")
+        if a.estado == "plan":
+            nuevas[a.modulo] = None
+            continue
+        if a.hasta and a.hasta.isoformat() < hoy:
+            raise HTTPException(status_code=400, detail=f"La fecha de fin de \"{MODULOS[a.modulo]['nombre']}\" ya pasó.")
+        nuevas[a.modulo] = {"taller_id": taller_id, "modulo": a.modulo, "habilitado": a.estado == "activado",
+                            "hasta": a.hasta.isoformat() if a.hasta else None, "nota": a.nota.strip() or None}
+
+    resultado = {k: v for k, v in excepciones.items()}
+    filas_resultado = [{"modulo": k, "habilitado": v["estado"] == "activado", "hasta": v["hasta"]}
+                       for k, v in resultado.items() if k not in nuevas]
+    filas_resultado += [f for f in nuevas.values() if f]
+    efectivos = calcular_modulos(planes[plan_nuevo]["modulos"], filas_resultado, hoy)
+    for k, f in nuevas.items():
+        if f and f["habilitado"] and k not in efectivos:
+            faltan = [MODULOS[r]["nombre"] for r in MODULOS[k]["requiere"] if r not in efectivos]
+            raise HTTPException(status_code=400, detail=f"\"{MODULOS[k]['nombre']}\" necesita también: {', '.join(faltan)}.")
+
+    # 2) Escribir solo lo que cambió y dejar constancia
+    historial = []
+    if plan_nuevo != actual["taller"]["plan_codigo"]:
+        repo_talleres.actualizar(taller_id, {"plan_codigo": plan_nuevo})
+        historial.append({"taller_id": taller_id, "accion": "cambio_plan",
+                          "detalle": f"{planes[actual['taller']['plan_codigo']]['nombre'] if actual['taller']['plan_codigo'] in planes else actual['taller']['plan_codigo']} -> {planes[plan_nuevo]['nombre']}"})
+    for k, f in nuevas.items():
+        previa = excepciones.get(k)
+        if f is None:
+            if previa:
+                repo_modulos.borrar_excepcion(taller_id, k)
+                historial.append({"taller_id": taller_id, "modulo": k, "accion": "segun_plan",
+                                  "detalle": "Se quitó la excepción: manda el plan"})
+            continue
+        if previa and (previa["estado"] == "activado") == f["habilitado"] and previa["hasta"] == f["hasta"] \
+                and (previa["nota"] or None) == f["nota"]:
+            continue   # sin cambios
+        repo_modulos.borrar_excepcion(taller_id, k)
+        repo_modulos.agregar_excepcion(f)
+        partes = [f"hasta {f['hasta']}" if f["hasta"] else "sin fecha de fin"]
+        if f["nota"]:
+            partes.append(f["nota"])
+        historial.append({"taller_id": taller_id, "modulo": k,
+                          "accion": "activado" if f["habilitado"] else "desactivado", "detalle": "; ".join(partes)})
+    registrar_historial_modulos(admin_email, historial)
+    invalidar_cache_modulos(taller_id)
+    return {"status": "éxito", "cambios": len(historial), **estado_modulos_taller(taller_id)}
