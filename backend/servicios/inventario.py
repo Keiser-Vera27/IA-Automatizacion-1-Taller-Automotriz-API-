@@ -123,94 +123,19 @@ COLUMNAS_PLANTILLA_INVENTARIO = [
 
 def importar_planilla(archivo: UploadFile, taller_id):
     """Importa una planilla de Excel (cada hoja es una categoría) al inventario."""
-    try:
-        contenido = archivo.file.read()
-        # sheet_name=None -> diccionario {nombre_hoja: DataFrame} con TODAS las hojas.
-        # dtype=object: no convertir códigos como '0012' en 12.
-        hojas = pd.read_excel(io.BytesIO(contenido), sheet_name=None, dtype=object)
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"No se pudo leer el Excel: {e}")
+    hojas = _leer_excel(archivo)
 
-    columnas_requeridas = {"codigo", "nombre", "cantidad"}
     resumen_hojas = []   # lo que se muestra al usuario, hoja por hoja
     errores = []         # errores de fila, con el nombre de la hoja
     items = {}           # codigo -> datos agrupados listos para la BD
-    hoja_de_codigo = {}  # codigo -> nombre de hoja (para el resumen)
+    hoja_de_codigo = {}  # codigo -> resumen de la hoja donde se cuenta (para el resumen)
     total_filas = 0
-
     for nombre_hoja, df in hojas.items():
-        clave_hoja = _normalizar_encabezado(nombre_hoja)
-        if clave_hoja in HOJAS_IGNORADAS:
+        if _normalizar_encabezado(nombre_hoja) in HOJAS_IGNORADAS:
             continue
-
         info = {"hoja": str(nombre_hoja), "filas": 0, "nuevos": 0, "actualizados": 0, "errores": 0, "omitida": None}
         resumen_hojas.append(info)
-
-        df.columns = _mapear_columnas_inventario(list(df.columns))
-        df = df.dropna(how="all")
-        if df.empty:
-            info["omitida"] = "hoja vacía"
-            continue
-        faltantes = columnas_requeridas - set(df.columns)
-        if faltantes:
-            info["omitida"] = f"faltan columnas: {', '.join(sorted(faltantes))}"
-            continue
-
-        categoria_hoja = None if clave_hoja in HOJAS_SIN_CATEGORIA else str(nombre_hoja).strip()
-        info["categoria"] = categoria_hoja or "(sin cambio)"
-
-        for idx, fila in df.iterrows():
-            num_fila = idx + 2  # +1 por encabezado, +1 porque Excel cuenta desde 1
-            info["filas"] += 1
-            total_filas += 1
-            try:
-                codigo = _a_texto(fila.get("codigo"))
-                if not codigo:
-                    raise ValueError("sin código, omitida")
-
-                cantidad = _a_numero(fila.get("cantidad"), entero=True, campo="cantidad")
-                # None = celda vacía -> la BD conserva el valor actual del repuesto
-                costo = None if _celda_vacia(fila.get("costo")) else _a_numero(fila.get("costo"), campo="costo")
-                precio = None if _celda_vacia(fila.get("precio_venta")) else _a_numero(fila.get("precio_venta"), campo="precio_venta")
-                # Categoría explícita (columna) vs. implícita (nombre de la hoja).
-                # Solo la explícita puede cambiar la categoría de un repuesto existente.
-                categoria_columna = _a_texto(fila.get("categoria"))
-                categoria = categoria_columna or categoria_hoja
-                forzar = bool(categoria_columna)
-
-                if codigo in items:
-                    # Código repetido en el archivo: sumar cantidad, último valor gana
-                    previo = items[codigo]
-                    previo["cantidad"] += cantidad
-                    for campo, valor in (("costo", costo), ("precio_venta", precio)):
-                        if valor is not None:
-                            previo[campo] = valor
-                    # Categoría: una columna explícita siempre gana; si no, se
-                    # mantiene la de la primera hoja donde apareció el código.
-                    if forzar:
-                        previo["categoria"], previo["forzar_categoria"] = categoria, True
-                        hoja_de_codigo[codigo] = info
-                    elif not previo["categoria"]:
-                        previo["categoria"] = categoria
-                    for campo in ("nombre", "marca", "proveedor", "aplicacion"):
-                        previo[campo] = previo[campo] or _a_texto(fila.get(campo)) or None
-                else:
-                    items[codigo] = {
-                        "codigo": codigo,
-                        "nombre": _a_texto(fila.get("nombre")) or None,
-                        "marca": _a_texto(fila.get("marca")) or None,
-                        "proveedor": _a_texto(fila.get("proveedor")) or None,
-                        "aplicacion": _a_texto(fila.get("aplicacion")) or None,
-                        "categoria": categoria,
-                        "forzar_categoria": forzar,  # lo interpreta la función SQL
-                        "cantidad": cantidad,
-                        "costo": costo,
-                        "precio_venta": precio,
-                    }
-                    hoja_de_codigo[codigo] = info  # el resumen lo cuenta en su primera hoja
-            except Exception as e_fila:
-                info["errores"] += 1
-                errores.append(f"{nombre_hoja}, fila {num_fila}: {e_fila}")
+        total_filas += _leer_hoja(nombre_hoja, df, info, items, hoja_de_codigo, errores)
 
     hojas_validas = [h for h in resumen_hojas if not h["omitida"]]
     if not hojas_validas:
@@ -222,11 +147,113 @@ def importar_planilla(archivo: UploadFile, taller_id):
                     f"'Descargar Plantilla de Inventario'.")
         )
 
-    # ---- Escritura por lotes (una transacción por lote) ----
-    # Cliente admin: la función solo la puede ejecutar service_role, y el
-    # taller_id viene del JWT, nunca del navegador.
+    _guardar_por_lotes(taller_id, list(items.values()), hoja_de_codigo, resumen_hojas)
+
+    nuevos = sum(h["nuevos"] for h in resumen_hojas)
+    actualizados = sum(h["actualizados"] for h in resumen_hojas)
+    print(f"[importar-inventario] taller={taller_id} hojas={len(hojas_validas)} filas={total_filas} "
+          f"nuevos={nuevos} actualizados={actualizados} errores={len(errores)}")
+
+    return {"status": "ok", "nuevos": nuevos, "actualizados": actualizados,
+            "total_filas": total_filas, "errores": errores, "hojas": resumen_hojas}
+
+
+def _leer_excel(archivo: UploadFile) -> dict:
+    """Todas las hojas del archivo: {nombre_hoja: DataFrame}."""
+    try:
+        contenido = archivo.file.read()
+        # sheet_name=None -> diccionario {nombre_hoja: DataFrame} con TODAS las hojas.
+        # dtype=object: no convertir códigos como '0012' en 12.
+        return pd.read_excel(io.BytesIO(contenido), sheet_name=None, dtype=object)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"No se pudo leer el Excel: {e}")
+
+
+def _leer_hoja(nombre_hoja, df, info: dict, items: dict, hoja_de_codigo: dict, errores: list) -> int:
+    """Lee las filas de una hoja y las agrega a 'items'. Devuelve cuántas filas leyó."""
+    columnas_requeridas = {"codigo", "nombre", "cantidad"}
+    clave_hoja = _normalizar_encabezado(nombre_hoja)
+    df.columns = _mapear_columnas_inventario(list(df.columns))
+    df = df.dropna(how="all")
+    if df.empty:
+        info["omitida"] = "hoja vacía"
+        return 0
+    faltantes = columnas_requeridas - set(df.columns)
+    if faltantes:
+        info["omitida"] = f"faltan columnas: {', '.join(sorted(faltantes))}"
+        return 0
+
+    categoria_hoja = None if clave_hoja in HOJAS_SIN_CATEGORIA else str(nombre_hoja).strip()
+    info["categoria"] = categoria_hoja or "(sin cambio)"
+
+    filas = 0
+    for idx, fila in df.iterrows():
+        num_fila = idx + 2  # +1 por encabezado, +1 porque Excel cuenta desde 1
+        info["filas"] += 1
+        filas += 1
+        try:
+            _agregar_fila(fila, categoria_hoja, info, items, hoja_de_codigo)
+        except Exception as e_fila:
+            info["errores"] += 1
+            errores.append(f"{nombre_hoja}, fila {num_fila}: {e_fila}")
+    return filas
+
+
+def _agregar_fila(fila, categoria_hoja, info: dict, items: dict, hoja_de_codigo: dict) -> None:
+    """Valida una fila y la agrega (o suma) a 'items'. Lanza un error legible si está mal."""
+    codigo = _a_texto(fila.get("codigo"))
+    if not codigo:
+        raise ValueError("sin código, omitida")
+
+    cantidad = _a_numero(fila.get("cantidad"), entero=True, campo="cantidad")
+    # None = celda vacía -> la BD conserva el valor actual del repuesto
+    costo = None if _celda_vacia(fila.get("costo")) else _a_numero(fila.get("costo"), campo="costo")
+    precio = None if _celda_vacia(fila.get("precio_venta")) else _a_numero(fila.get("precio_venta"), campo="precio_venta")
+    # Categoría explícita (columna) vs. implícita (nombre de la hoja).
+    # Solo la explícita puede cambiar la categoría de un repuesto existente.
+    categoria_columna = _a_texto(fila.get("categoria"))
+    categoria = categoria_columna or categoria_hoja
+    forzar = bool(categoria_columna)
+
+    if codigo in items:
+        # Código repetido en el archivo: sumar cantidad, último valor gana
+        previo = items[codigo]
+        previo["cantidad"] += cantidad
+        for campo, valor in (("costo", costo), ("precio_venta", precio)):
+            if valor is not None:
+                previo[campo] = valor
+        # Categoría: una columna explícita siempre gana; si no, se
+        # mantiene la de la primera hoja donde apareció el código.
+        if forzar:
+            previo["categoria"], previo["forzar_categoria"] = categoria, True
+            hoja_de_codigo[codigo] = info
+        elif not previo["categoria"]:
+            previo["categoria"] = categoria
+        for campo in ("nombre", "marca", "proveedor", "aplicacion"):
+            previo[campo] = previo[campo] or _a_texto(fila.get(campo)) or None
+    else:
+        items[codigo] = {
+            "codigo": codigo,
+            "nombre": _a_texto(fila.get("nombre")) or None,
+            "marca": _a_texto(fila.get("marca")) or None,
+            "proveedor": _a_texto(fila.get("proveedor")) or None,
+            "aplicacion": _a_texto(fila.get("aplicacion")) or None,
+            "categoria": categoria,
+            "forzar_categoria": forzar,  # lo interpreta la función SQL
+            "cantidad": cantidad,
+            "costo": costo,
+            "precio_venta": precio,
+        }
+        hoja_de_codigo[codigo] = info  # el resumen lo cuenta en su primera hoja
+
+
+def _guardar_por_lotes(taller_id, lista: list[dict], hoja_de_codigo: dict, resumen_hojas: list[dict]) -> None:
+    """
+    Escritura por lotes (una transacción por lote). Cliente admin: la función
+    solo la puede ejecutar service_role, y el taller_id viene del JWT, nunca
+    del navegador. Anota en el resumen de cada hoja los nuevos/actualizados.
+    """
     tiempo_actual = ahora_utc_str()
-    lista = list(items.values())
     for inicio in range(0, len(lista), TAMANO_LOTE):
         lote = lista[inicio:inicio + TAMANO_LOTE]
         try:
@@ -248,130 +275,42 @@ def importar_planilla(archivo: UploadFile, taller_id):
             if info is not None:
                 info["nuevos" if r.get("accion") == "nuevo" else "actualizados"] += 1
 
-    nuevos = sum(h["nuevos"] for h in resumen_hojas)
-    actualizados = sum(h["actualizados"] for h in resumen_hojas)
-    print(f"[importar-inventario] taller={taller_id} hojas={len(hojas_validas)} filas={total_filas} "
-          f"nuevos={nuevos} actualizados={actualizados} errores={len(errores)}")
 
-    return {"status": "ok", "nuevos": nuevos, "actualizados": actualizados,
-            "total_filas": total_filas, "errores": errores, "hojas": resumen_hojas}
+# ==============================================================================
+# PLANTILLA DE EXCEL PARA CARGAR EL INVENTARIO
+# ==============================================================================
+FILAS_PREPARADAS = 1000  # filas con formato y validación listas para llenar
+_MORADO, _LILA, _TINTA = "7030EF", "EDE7FB", "14102B"
+# Ejemplos; el taller puede renombrarlas o duplicarlas (Sensores, Sockets...).
+CATEGORIAS_EJEMPLO = ["Filtros", "Frenos", "Sensores"]
+REGLAS_PLANTILLA = [
+    "El NOMBRE DE LA HOJA es la categoría de los repuestos NUEVOS. Para una categoría nueva: clic derecho en una pestaña > Mover o copiar > Crear una copia, y renómbrala (ej. Sockets, Actuadores).",
+    "Los repuestos que YA EXISTEN conservan su categoría aunque estén en otra hoja (ej. una hoja 'Pedido de la semana'). Para cambiarla, agrega una columna 'Categoría' con el nuevo valor.",
+    "Puedes borrar las hojas que no uses. Las hojas vacías y esta hoja de Instrucciones se ignoran al importar.",
+    "No cambies los nombres de los encabezados de las columnas.",
+    "Si el código ya existe, la cantidad se SUMA al stock actual; costo y precio se actualizan solo si vienen llenos.",
+    "Si un mismo código aparece en varias filas u hojas, las cantidades se suman antes de guardar.",
+    "Las filas sin código se omiten. Al terminar, el sistema muestra un resumen por hoja y qué filas tuvieron problemas.",
+    "Los precios van sin el símbolo $ (la plantilla ya les da formato de dólares).",
+]
 
 
-def generar_plantilla():
-    """Genera la plantilla de Excel para cargar el inventario."""
+def generar_plantilla() -> bytes:
+    """Genera la plantilla de Excel para cargar el inventario (contenido del .xlsx)."""
     from openpyxl import Workbook
-    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
-    from openpyxl.worksheet.datavalidation import DataValidation
-    from openpyxl.utils import get_column_letter
-    from fastapi.responses import Response
-
-    FILAS_PREPARADAS = 1000  # filas con formato y validación listas para llenar
-    morado, lila, tinta = "7030EF", "EDE7FB", "14102B"
-    borde = Border(bottom=Side(style="thin", color="C9BEF2"))
 
     wb = Workbook()
-
-    def armar_hoja_categoria(ws):
-        """Encabezados, formatos, validaciones y ayudas de una hoja de categoría."""
-        for i, (titulo, obligatoria, ancho, formato, ayuda, _) in enumerate(COLUMNAS_PLANTILLA_INVENTARIO, start=1):
-            letra = get_column_letter(i)
-            celda = ws.cell(row=1, column=i, value=titulo)
-            # Obligatorias: morado con texto blanco. Opcionales: lila con texto oscuro.
-            celda.fill = PatternFill("solid", fgColor=morado if obligatoria else lila)
-            celda.font = Font(bold=True, color="FFFFFF" if obligatoria else tinta, size=11)
-            celda.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-            ws.column_dimensions[letra].width = ancho
-
-            # Formato de las filas de datos (texto para códigos: conserva ceros a la izquierda)
-            for fila in range(2, FILAS_PREPARADAS + 2):
-                c = ws.cell(row=fila, column=i)
-                c.number_format = formato
-                c.border = borde
-
-            # Mensaje de ayuda al seleccionar la columna + validación de números
-            rango = f"{letra}2:{letra}{FILAS_PREPARADAS + 1}"
-            if titulo == "Cantidad":
-                dv = DataValidation(type="whole", operator="greaterThanOrEqual", formula1="0", allow_blank=True)
-                dv.error = "La cantidad debe ser un número entero (0 o mayor)."
-            elif formato.startswith('"$"'):
-                dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True)
-                dv.error = "Ingresa un valor en dólares (0 o mayor), sin letras."
-            else:
-                dv = DataValidation(allow_blank=True)
-            dv.errorTitle = "Valor no válido"
-            dv.promptTitle = titulo + (" (obligatorio)" if obligatoria else " (opcional)")
-            dv.prompt = ayuda
-            dv.showInputMessage = True
-            dv.showErrorMessage = dv.type is not None
-            ws.add_data_validation(dv)
-            dv.add(rango)
-
-        ws.row_dimensions[1].height = 30
-        ws.freeze_panes = "A2"  # encabezado siempre visible
-        ws.auto_filter.ref = f"A1:{get_column_letter(len(COLUMNAS_PLANTILLA_INVENTARIO))}1"
-
     # ------------- Hojas de categoría (cada hoja = una categoría) -------------
-    # Ejemplos; el taller puede renombrarlas o duplicarlas (Sensores, Sockets...).
-    CATEGORIAS_EJEMPLO = ["Filtros", "Frenos", "Sensores"]
     ws = wb.active
     ws.title = CATEGORIAS_EJEMPLO[0]
-    armar_hoja_categoria(ws)
+    _armar_hoja_categoria(ws)
     hojas_datos = [ws]
     for nombre in CATEGORIAS_EJEMPLO[1:]:
         nueva = wb.create_sheet(nombre)
-        armar_hoja_categoria(nueva)
+        _armar_hoja_categoria(nueva)
         hojas_datos.append(nueva)
 
-    # ---------------- Hoja de Instrucciones ----------------
-    ins = wb.create_sheet("Instrucciones")
-    ins.sheet_view.showGridLines = False
-    ins.column_dimensions["A"].width = 24
-    ins.column_dimensions["B"].width = 14
-    ins.column_dimensions["C"].width = 70
-    ins.column_dimensions["D"].width = 30
-
-    ins["A1"] = "Plantilla de carga de inventario"
-    ins["A1"].font = Font(bold=True, size=16, color=morado)
-    ins["A2"] = ("Cada hoja es una categoría (Filtros, Frenos, Sensores...). Llénalas con una fila por repuesto "
-                 "y sube el archivo completo con el botón \"Importar Inventario (Excel)\": se cargan todas las hojas a la vez.")
-    ins["A2"].font = Font(color="574F7A")
-
-    encabezados = ["Columna", "¿Obligatoria?", "Qué poner", "Ejemplo"]
-    for j, texto in enumerate(encabezados, start=1):
-        c = ins.cell(row=4, column=j, value=texto)
-        c.fill = PatternFill("solid", fgColor=morado)
-        c.font = Font(bold=True, color="FFFFFF")
-        c.alignment = Alignment(vertical="center")
-    for k, (titulo, obligatoria, _, _, ayuda, ejemplo) in enumerate(COLUMNAS_PLANTILLA_INVENTARIO, start=5):
-        # El ejemplo se muestra como texto (alineado a la izquierda, con $ si aplica)
-        ejemplo_txt = f"${ejemplo:.2f}" if isinstance(ejemplo, float) else str(ejemplo)
-        valores = [titulo, "Sí" if obligatoria else "No", ayuda, ejemplo_txt]
-        for j, v in enumerate(valores, start=1):
-            c = ins.cell(row=k, column=j, value=v)
-            c.alignment = Alignment(wrap_text=True, vertical="top")
-            c.border = borde
-            if j == 2 and obligatoria:
-                c.font = Font(bold=True, color=morado)
-
-    fila = 5 + len(COLUMNAS_PLANTILLA_INVENTARIO) + 1
-    ins.cell(row=fila, column=1, value="Reglas importantes").font = Font(bold=True, size=12, color=morado)
-    reglas = [
-        "El NOMBRE DE LA HOJA es la categoría de los repuestos NUEVOS. Para una categoría nueva: clic derecho en una pestaña > Mover o copiar > Crear una copia, y renómbrala (ej. Sockets, Actuadores).",
-        "Los repuestos que YA EXISTEN conservan su categoría aunque estén en otra hoja (ej. una hoja 'Pedido de la semana'). Para cambiarla, agrega una columna 'Categoría' con el nuevo valor.",
-        "Puedes borrar las hojas que no uses. Las hojas vacías y esta hoja de Instrucciones se ignoran al importar.",
-        "No cambies los nombres de los encabezados de las columnas.",
-        "Si el código ya existe, la cantidad se SUMA al stock actual; costo y precio se actualizan solo si vienen llenos.",
-        "Si un mismo código aparece en varias filas u hojas, las cantidades se suman antes de guardar.",
-        "Las filas sin código se omiten. Al terminar, el sistema muestra un resumen por hoja y qué filas tuvieron problemas.",
-        "Los precios van sin el símbolo $ (la plantilla ya les da formato de dólares).",
-    ]
-    for r in reglas:
-        fila += 1
-        c = ins.cell(row=fila, column=1, value="•  " + r)
-        ins.merge_cells(start_row=fila, start_column=1, end_row=fila, end_column=4)
-        c.alignment = Alignment(wrap_text=True, vertical="top")
-        ins.row_dimensions[fila].height = 30
-
+    ins = _hoja_de_instrucciones(wb)
     # Instrucciones como primera pestaña (es lo primero que se ve al abrir)
     wb.move_sheet(ins, offset=-len(hojas_datos))
     wb.active = 0
@@ -385,11 +324,108 @@ def generar_plantilla():
 
     buffer = io.BytesIO()
     wb.save(buffer)
-    return Response(
-        content=buffer.getvalue(),
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": 'attachment; filename="Plantilla_Inventario.xlsx"'},
-    )
+    return buffer.getvalue()
+
+
+def _borde_fila():
+    from openpyxl.styles import Border, Side
+    return Border(bottom=Side(style="thin", color="C9BEF2"))
+
+
+def _armar_hoja_categoria(ws) -> None:
+    """Encabezados, formatos, validaciones y ayudas de una hoja de categoría."""
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    borde = _borde_fila()
+    for i, (titulo, obligatoria, ancho, formato, ayuda, _) in enumerate(COLUMNAS_PLANTILLA_INVENTARIO, start=1):
+        letra = get_column_letter(i)
+        celda = ws.cell(row=1, column=i, value=titulo)
+        # Obligatorias: morado con texto blanco. Opcionales: lila con texto oscuro.
+        celda.fill = PatternFill("solid", fgColor=_MORADO if obligatoria else _LILA)
+        celda.font = Font(bold=True, color="FFFFFF" if obligatoria else _TINTA, size=11)
+        celda.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        ws.column_dimensions[letra].width = ancho
+
+        # Formato de las filas de datos (texto para códigos: conserva ceros a la izquierda)
+        for fila in range(2, FILAS_PREPARADAS + 2):
+            c = ws.cell(row=fila, column=i)
+            c.number_format = formato
+            c.border = borde
+
+        dv = _validacion_de_columna(titulo, obligatoria, formato, ayuda)
+        ws.add_data_validation(dv)
+        dv.add(f"{letra}2:{letra}{FILAS_PREPARADAS + 1}")
+
+    ws.row_dimensions[1].height = 30
+    ws.freeze_panes = "A2"  # encabezado siempre visible
+    ws.auto_filter.ref = f"A1:{get_column_letter(len(COLUMNAS_PLANTILLA_INVENTARIO))}1"
+
+
+def _validacion_de_columna(titulo: str, obligatoria: bool, formato: str, ayuda: str):
+    """Mensaje de ayuda al seleccionar la columna + validación de números."""
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    if titulo == "Cantidad":
+        dv = DataValidation(type="whole", operator="greaterThanOrEqual", formula1="0", allow_blank=True)
+        dv.error = "La cantidad debe ser un número entero (0 o mayor)."
+    elif formato.startswith('"$"'):
+        dv = DataValidation(type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True)
+        dv.error = "Ingresa un valor en dólares (0 o mayor), sin letras."
+    else:
+        dv = DataValidation(allow_blank=True)
+    dv.errorTitle = "Valor no válido"
+    dv.promptTitle = titulo + (" (obligatorio)" if obligatoria else " (opcional)")
+    dv.prompt = ayuda
+    dv.showInputMessage = True
+    dv.showErrorMessage = dv.type is not None
+    return dv
+
+
+def _hoja_de_instrucciones(wb):
+    """Hoja con la explicación de cada columna y las reglas de carga."""
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    borde = _borde_fila()
+    ins = wb.create_sheet("Instrucciones")
+    ins.sheet_view.showGridLines = False
+    ins.column_dimensions["A"].width = 24
+    ins.column_dimensions["B"].width = 14
+    ins.column_dimensions["C"].width = 70
+    ins.column_dimensions["D"].width = 30
+
+    ins["A1"] = "Plantilla de carga de inventario"
+    ins["A1"].font = Font(bold=True, size=16, color=_MORADO)
+    ins["A2"] = ("Cada hoja es una categoría (Filtros, Frenos, Sensores...). Llénalas con una fila por repuesto "
+                 "y sube el archivo completo con el botón \"Importar Inventario (Excel)\": se cargan todas las hojas a la vez.")
+    ins["A2"].font = Font(color="574F7A")
+
+    encabezados = ["Columna", "¿Obligatoria?", "Qué poner", "Ejemplo"]
+    for j, texto in enumerate(encabezados, start=1):
+        c = ins.cell(row=4, column=j, value=texto)
+        c.fill = PatternFill("solid", fgColor=_MORADO)
+        c.font = Font(bold=True, color="FFFFFF")
+        c.alignment = Alignment(vertical="center")
+    for k, (titulo, obligatoria, _, _, ayuda, ejemplo) in enumerate(COLUMNAS_PLANTILLA_INVENTARIO, start=5):
+        # El ejemplo se muestra como texto (alineado a la izquierda, con $ si aplica)
+        ejemplo_txt = f"${ejemplo:.2f}" if isinstance(ejemplo, float) else str(ejemplo)
+        valores = [titulo, "Sí" if obligatoria else "No", ayuda, ejemplo_txt]
+        for j, v in enumerate(valores, start=1):
+            c = ins.cell(row=k, column=j, value=v)
+            c.alignment = Alignment(wrap_text=True, vertical="top")
+            c.border = borde
+            if j == 2 and obligatoria:
+                c.font = Font(bold=True, color=_MORADO)
+
+    fila = 5 + len(COLUMNAS_PLANTILLA_INVENTARIO) + 1
+    ins.cell(row=fila, column=1, value="Reglas importantes").font = Font(bold=True, size=12, color=_MORADO)
+    for r in REGLAS_PLANTILLA:
+        fila += 1
+        c = ins.cell(row=fila, column=1, value="•  " + r)
+        ins.merge_cells(start_row=fila, start_column=1, end_row=fila, end_column=4)
+        c.alignment = Alignment(wrap_text=True, vertical="top")
+        ins.row_dimensions[fila].height = 30
+    return ins
 
 
 def exportar(cliente_seguro, taller_id) -> tuple[str, str]:

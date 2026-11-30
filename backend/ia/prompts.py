@@ -15,39 +15,8 @@ def construir_prompt_extraccion(taller_id, texto: str, nombres_tecnicos: list[st
     trabajador de la cola (cuando el mensaje llegó sin datos pre-extraídos)."""
     lista_tecnicos_str = ", ".join(nombres_tecnicos) if nombres_tecnicos else "(no hay técnicos registrados)"
 
-    # Catálogo de servicios
-    try:
-        servicios = repo_catalogo.todos(taller_id)
-        lista_servicios_str = "No hay servicios registrados aún."
-        if servicios:
-            lista_servicios_str = "\n".join([
-                f"- {s.get('nombre_servicio', s.get('nombre', 'Servicio'))}: ${s.get('precio_base', s.get('precio', 0.0))}" 
-                for s in servicios
-            ])
-    except Exception as e:
-        print(f"Error interno leyendo el catálogo de servicios: {e}")
-        lista_servicios_str = "Catálogo de servicios no disponible."
-
-    # Catálogo de repuestos en inventario: sin esto, la IA no tiene forma de
-    # saber qué "codigo" poner en repuestos_usados cuando el mensaje solo
-    # menciona el nombre de la pieza (ej. "usé un filtro de aceite"), y
-    # repuestos_usados queda vacío aunque sí se haya usado un repuesto real.
-    try:
-        if not modulo_activo(taller_id, "inventario"):
-            raise LookupError("sin módulo de inventario")
-        inventario = repo_inventario.codigos_y_nombres(taller_id, 500)
-        lista_inventario_str = "No hay repuestos registrados en el inventario aún."
-        if inventario:
-            lista_inventario_str = "\n".join([
-                f"- {i.get('codigo', 'S/C')}: {i.get('nombre', '')}"
-                for i in inventario
-            ])
-    except LookupError:
-        lista_inventario_str = ("Este taller NO lleva inventario: nunca uses los tipos 'inventario' ni 'devolucion' "
-                                "y deja repuestos_usados vacío.")
-    except Exception as e:
-        print(f"Error interno leyendo el inventario: {e}")
-        lista_inventario_str = "Catálogo de inventario no disponible."
+    lista_servicios_str = _servicios_para_la_ia(taller_id)
+    lista_inventario_str = _inventario_para_la_ia(taller_id)
 
     # PROMPT CON EXTRACCIÓN MEJORADA DE CÉDULA Y BANCO
     prompt = f"""
@@ -182,3 +151,40 @@ def construir_prompt_enrutador(texto_usuario: str, hoy_ec: date) -> str:
     Responde ESTRICTAMENTE en formato JSON válido con las claves "accion", "placa" y "fecha".
     Texto: "{texto_usuario}"
     """
+
+
+def _servicios_para_la_ia(taller_id) -> str:
+    """Catálogo de servicios del taller en texto (nombre: precio base)."""
+    try:
+        servicios = repo_catalogo.todos(taller_id)
+        if not servicios:
+            return "No hay servicios registrados aún."
+        return "\n".join([
+            f"- {s.get('nombre_servicio', s.get('nombre', 'Servicio'))}: ${s.get('precio_base', s.get('precio', 0.0))}"
+            for s in servicios
+        ])
+    except Exception as e:
+        print(f"Error interno leyendo el catálogo de servicios: {e}")
+        return "Catálogo de servicios no disponible."
+
+
+def _inventario_para_la_ia(taller_id) -> str:
+    """
+    Catálogo de repuestos en inventario (código: nombre). Sin esto, la IA no
+    tiene forma de saber qué "codigo" poner en repuestos_usados cuando el
+    mensaje solo menciona el nombre de la pieza (ej. "usé un filtro de aceite").
+    """
+    try:
+        if not modulo_activo(taller_id, "inventario"):
+            return ("Este taller NO lleva inventario: nunca uses los tipos 'inventario' ni 'devolucion' "
+                    "y deja repuestos_usados vacío.")
+        inventario = repo_inventario.codigos_y_nombres(taller_id, 500)
+        if not inventario:
+            return "No hay repuestos registrados en el inventario aún."
+        return "\n".join([
+            f"- {i.get('codigo', 'S/C')}: {i.get('nombre', '')}"
+            for i in inventario
+        ])
+    except Exception as e:
+        print(f"Error interno leyendo el inventario: {e}")
+        return "Catálogo de inventario no disponible."

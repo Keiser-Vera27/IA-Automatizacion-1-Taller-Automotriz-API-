@@ -3,7 +3,7 @@ Rutas de inventario: importación, plantilla, opciones y exportación.
 """
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from backend.repositorios import inventario as repo_inventario
 from backend.servicios.acceso import obtener_cliente_seguro
@@ -38,8 +38,11 @@ def importar_inventario(request: Request, archivo: UploadFile = File(...)):
 def plantilla_inventario(request: Request):
     _, taller_id = obtener_cliente_seguro(request)  # solo usuarios autenticados
     exigir_modulo(taller_id, "inventario")
-
-    return generar_plantilla()
+    return Response(
+        content=generar_plantilla(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="Plantilla_Inventario.xlsx"'},
+    )
 
 @router.get("/inventario/opciones")
 def opciones_inventario(request: Request):

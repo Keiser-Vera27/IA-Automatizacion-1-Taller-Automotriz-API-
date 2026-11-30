@@ -35,20 +35,36 @@ def calcular_materiales(taller_id, lineas: list[dict], modelo: str, cilindros,
       - Incluido en el precio: se registra a COSTO (la comisión no cuenta
         materiales) y no se suma al total. Aparte: a precio de venta y se cobra."""
     repuestos_manuales = [r for r in (repuestos_manuales or []) if r.get("codigo")]
-    items, avisos, supuesto = [], [], False
     servicio_ids = sorted({l.get("servicio_id") for l in lineas if l.get("servicio_id") is not None}, key=str)
 
-    kit_rows, incluidos = [], {}
-    if servicio_ids and usar_kits:
-        try:
-            kit_rows = repo_catalogo.materiales_de_servicios(taller_id, servicio_ids)
-            for sv in repo_catalogo.materiales_incluidos(taller_id, servicio_ids):
-                incluidos[str(sv["id"])] = sv.get("materiales_incluidos") is not False
-        except Exception as e:
-            print(f"Materiales por servicio no disponibles (¿falta la migración 2026-09-24?): {e}")
-            kit_rows = []
+    kit_rows, incluidos = _kits_de_servicios(taller_id, servicio_ids) if (servicio_ids and usar_kits) else ([], {})
+    inv_por_id, inv_por_codigo = _inventario_involucrado(taller_id, kit_rows, repuestos_manuales)
+    ids_manuales = {str(inv_por_codigo[str(r["codigo"])]["id"]) for r in repuestos_manuales if str(r["codigo"]) in inv_por_codigo}
 
-    # Inventario involucrado (kit + manuales), en una sola consulta por tipo de clave
+    items, supuesto = _materiales_de_kits(lineas, kit_rows, incluidos, inv_por_id, ids_manuales, modelo, cilindros)
+    items += _repuestos_nombrados(repuestos_manuales, inv_por_codigo)
+    avisos = _avisos_de_stock(items, inv_por_id)
+    if supuesto:
+        avisos.append(f"No se conoce el número de cilindros: se calcularon materiales para {CILINDROS_SUPUESTOS}.")
+    return {"items": items, "avisos": avisos, "cilindros_supuestos": supuesto}
+
+
+def _kits_de_servicios(taller_id, servicio_ids: list) -> tuple[list[dict], dict[str, bool]]:
+    """Materiales de los servicios y si cada servicio los incluye en su precio."""
+    kit_rows, incluidos = [], {}
+    try:
+        kit_rows = repo_catalogo.materiales_de_servicios(taller_id, servicio_ids)
+        for sv in repo_catalogo.materiales_incluidos(taller_id, servicio_ids):
+            incluidos[str(sv["id"])] = sv.get("materiales_incluidos") is not False
+    except Exception as e:
+        print(f"Materiales por servicio no disponibles (¿falta la migración 2026-09-24?): {e}")
+        kit_rows = []
+    return kit_rows, incluidos
+
+
+def _inventario_involucrado(taller_id, kit_rows: list[dict], repuestos_manuales: list[dict]):
+    """Inventario de los kits y de los repuestos nombrados, en una sola consulta
+    por tipo de clave. Devuelve (por id, por código)."""
     inv_por_id, inv_por_codigo = {}, {}
     ids_inv = sorted({r["inventario_id"] for r in kit_rows}, key=str)
     if ids_inv:
@@ -59,22 +75,33 @@ def calcular_materiales(taller_id, lineas: list[dict], modelo: str, cilindros,
         for f in repo_inventario.por_codigos(taller_id, codigos):
             inv_por_codigo[str(f["codigo"])] = f
             inv_por_id.setdefault(str(f["id"]), f)
-    ids_manuales = {str(inv_por_codigo[str(r["codigo"])]["id"]) for r in repuestos_manuales if str(r["codigo"]) in inv_por_codigo}
+    return inv_por_id, inv_por_codigo
 
+
+def _elegir_materiales_del_kit(filas: list[dict], modelo_n: str) -> dict[str, dict]:
+    """Materiales generales del servicio + la variante de modelo más específica
+    (la variante gana sobre el general del mismo repuesto)."""
+    generales = [r for r in filas if not str(r.get("modelo") or "").strip()]
+    variantes = [r for r in filas if str(r.get("modelo") or "").strip() and _sin_tildes(r["modelo"]).strip() in modelo_n]
+    if variantes:
+        mas_especifica = max(len(_sin_tildes(r["modelo"]).strip()) for r in variantes)
+        variantes = [r for r in variantes if len(_sin_tildes(r["modelo"]).strip()) == mas_especifica]
+    elegidas = {str(r["inventario_id"]): r for r in generales}
+    elegidas.update({str(r["inventario_id"]): r for r in variantes})
+    return elegidas
+
+
+def _materiales_de_kits(lineas, kit_rows, incluidos, inv_por_id, ids_manuales, modelo, cilindros):
+    """Materiales que consume cada trabajo según el kit de su servicio.
+    Devuelve (items, se_supusieron_cilindros)."""
+    items, supuesto = [], False
     n_cil = normalizar_cilindros(cilindros)
     modelo_n = _sin_tildes(modelo)
     for linea in lineas:
         sid = linea.get("servicio_id")
         if sid is None:
             continue
-        filas = [r for r in kit_rows if str(r["servicio_id"]) == str(sid)]
-        generales = [r for r in filas if not str(r.get("modelo") or "").strip()]
-        variantes = [r for r in filas if str(r.get("modelo") or "").strip() and _sin_tildes(r["modelo"]).strip() in modelo_n]
-        if variantes:
-            mas_especifica = max(len(_sin_tildes(r["modelo"]).strip()) for r in variantes)
-            variantes = [r for r in variantes if len(_sin_tildes(r["modelo"]).strip()) == mas_especifica]
-        elegidas = {str(r["inventario_id"]): r for r in generales}
-        elegidas.update({str(r["inventario_id"]): r for r in variantes})   # la variante gana
+        elegidas = _elegir_materiales_del_kit([r for r in kit_rows if str(r["servicio_id"]) == str(sid)], modelo_n)
         incluido = incluidos.get(str(sid), True)
         for inv_id, r in elegidas.items():
             if inv_id in ids_manuales:
@@ -96,7 +123,12 @@ def calcular_materiales(taller_id, lineas: list[dict], modelo: str, cilindros,
                 "precio_unitario": float((inv.get("costo") if incluido else inv.get("precio_venta")) or 0),
                 "stock": inv.get("cantidad"),
             })
+    return items, supuesto
 
+
+def _repuestos_nombrados(repuestos_manuales: list[dict], inv_por_codigo: dict) -> list[dict]:
+    """Repuestos que el mensaje nombró, al precio acordado (o al de lista)."""
+    items = []
     for r in repuestos_manuales:
         inv = inv_por_codigo.get(str(r["codigo"]))
         if not inv:
@@ -110,8 +142,12 @@ def calcular_materiales(taller_id, lineas: list[dict], modelo: str, cilindros,
             "precio_unitario": precio_lista if negociado is None else float(negociado),
             "precio_lista": precio_lista, "stock": inv.get("cantidad"),
         })
+    return items
 
-    # Avisos de stock (no bloquean el trabajo)
+
+def _avisos_de_stock(items: list[dict], inv_por_id: dict) -> list[str]:
+    """Avisos cuando no alcanza el stock (no bloquean el trabajo)."""
+    avisos = []
     necesario: dict[str, int] = {}
     for it in items:
         necesario[str(it["inventario_id"])] = necesario.get(str(it["inventario_id"]), 0) + it["cantidad"]
@@ -120,9 +156,7 @@ def calcular_materiales(taller_id, lineas: list[dict], modelo: str, cilindros,
         stock = inv.get("cantidad")
         if stock is not None and cant > stock:
             avisos.append(f"Solo quedan {stock} de {inv.get('nombre') or inv.get('codigo')} ({inv.get('codigo')}); se necesitan {cant}.")
-    if supuesto:
-        avisos.append(f"No se conoce el número de cilindros: se calcularon materiales para {CILINDROS_SUPUESTOS}.")
-    return {"items": items, "avisos": avisos, "cilindros_supuestos": supuesto}
+    return avisos
 
 def materiales_segun_modulos(taller_id, lineas, modelo, cilindros, repuestos_manuales) -> dict:
     """Sin inventario: no se toca el stock ni se ligan repuestos a la orden.

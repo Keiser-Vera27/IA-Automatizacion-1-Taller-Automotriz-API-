@@ -189,30 +189,61 @@ def resumen_de_ingresos(meses: int):
         planes = {}
     nombre_plan = lambda c: (planes.get(c) or {}).get("nombre") or (c or "Sin plan")
 
-    # ---- Pagos ----
-    pagos, falta_migracion = [], None
+    pagos, falta_migracion = _leer_pagos()
+    lista_meses = _meses_a_mostrar(meses, pagos, hoy)
+    serie, total_anterior, pagado_por_taller = _ingresos_por_mes(pagos, lista_meses)
+    total_periodo = round(sum(v["total"] for v in serie), 2)
+    mrr, mrr_por_plan, proximos, por_cobrar_mes = _mrr_y_proximos_cobros(talleres, planes, hoy, nombre_plan)
+    uso, ultima = _uso_semanal(talleres, hoy)
+    filas_talleres = _filas_de_talleres(talleres, planes, nombre_plan, pagado_por_taller, uso, ultima)
+
+    return {
+        "hoy": hoy.isoformat(),
+        "falta_migracion": falta_migracion,
+        "ingresos": {
+            "meses": serie, "total": total_periodo, "total_anterior": round(total_anterior, 2),
+            "cobrado_mes_actual": serie[-1]["total"] if serie else 0,
+            "mrr": round(mrr, 2), "por_cobrar_mes": round(por_cobrar_mes, 2),
+        },
+        "planes": [{**v, "mrr": round(v["mrr"], 2)} for v in sorted(mrr_por_plan.values(), key=lambda x: -x["mrr"])],
+        "nombres_planes": {c: p.get("nombre") for c, p in planes.items()},
+        "proximos_cobros": proximos[:8],
+        "talleres": filas_talleres,
+    }
+
+
+def _leer_pagos():
+    """(pagos, aviso de migración pendiente o None)."""
     try:
-        pagos = repo_pagos.todos_resumidos()
+        return repo_pagos.todos_resumidos(), None
     except Exception as e:
         if not falta_tabla_pagos(e):
             raise HTTPException(status_code=500, detail=str(e))
-        falta_migracion = MIGRACION_PAGOS
+        return [], MIGRACION_PAGOS
 
-    # Meses a mostrar (del más antiguo al actual)
+
+def _meses_a_mostrar(meses: int, pagos: list[dict], hoy: date) -> list[date]:
+    """Primer día de cada mes del periodo, del más antiguo al actual (0 = desde el primer pago)."""
     if meses <= 0:
         primero = min((date.fromisoformat(p["fecha_pago"][:10]) for p in pagos), default=hoy)
         n_meses = max(1, (hoy.year - primero.year) * 12 + hoy.month - primero.month + 1)
     else:
         n_meses = min(max(meses, 1), 36)
     inicio_mes_actual = hoy.replace(day=1)
-    lista_meses = [sumar_meses(inicio_mes_actual, -i) for i in range(n_meses - 1, -1, -1)]
-    clave = lambda d: f"{d.year}-{d.month:02d}"
+    return [sumar_meses(inicio_mes_actual, -i) for i in range(n_meses - 1, -1, -1)]
 
-    por_mes = {clave(m): {"mes": clave(m), "etiqueta": MESES_CORTOS[m.month - 1], "anio": m.year,
-                          "total": 0.0, "por_plan": {}} for m in lista_meses}
-    # Periodo anterior del mismo largo (para comparar)
+
+def _clave_mes(d: date) -> str:
+    return f"{d.year}-{d.month:02d}"
+
+
+def _ingresos_por_mes(pagos: list[dict], lista_meses: list[date]):
+    """Serie de ingresos por mes y plan, total del periodo anterior (mismo
+    largo, para comparar) y lo pagado por cada taller."""
+    por_mes = {_clave_mes(m): {"mes": _clave_mes(m), "etiqueta": MESES_CORTOS[m.month - 1], "anio": m.year,
+                               "total": 0.0, "por_plan": {}} for m in lista_meses}
     inicio_periodo = lista_meses[0]
-    inicio_anterior = sumar_meses(inicio_periodo, -n_meses)
+    inicio_anterior = sumar_meses(inicio_periodo, -len(lista_meses))
     total_anterior = 0.0
     pagado_por_taller: dict[str, dict] = {}
     for p in pagos:
@@ -222,7 +253,7 @@ def resumen_de_ingresos(meses: int):
         t["total"] += monto
         t["n"] += 1
         t["ultimo"] = max(t["ultimo"] or f, f)
-        k = clave(f)
+        k = _clave_mes(f)
         if k in por_mes:
             fila = por_mes[k]
             fila["total"] += monto
@@ -231,12 +262,14 @@ def resumen_de_ingresos(meses: int):
         elif inicio_anterior <= f < inicio_periodo:
             total_anterior += monto
     serie = [{**v, "total": round(v["total"], 2)} for v in por_mes.values()]
-    total_periodo = round(sum(v["total"] for v in serie), 2)
+    return serie, total_anterior, pagado_por_taller
 
-    # ---- MRR esperado y próximos cobros ----
+
+def _mrr_y_proximos_cobros(talleres: list[dict], planes: dict, hoy: date, nombre_plan):
+    """MRR esperado (total y por plan), próximos cobros y lo que vence este mes."""
     mrr, mrr_por_plan = 0.0, {}
     proximos, por_cobrar_mes = [], 0.0
-    fin_mes = sumar_meses(inicio_mes_actual, 1)
+    fin_mes = sumar_meses(hoy.replace(day=1), 1)
     for t in talleres:
         if t.get("estado_pago") != "activo":
             continue
@@ -255,8 +288,11 @@ def resumen_de_ingresos(meses: int):
             if fv < fin_mes:
                 por_cobrar_mes += precio
     proximos.sort(key=lambda x: x["vence"])
+    return mrr, mrr_por_plan, proximos, por_cobrar_mes
 
-    # ---- Uso de las últimas 8 semanas por taller (órdenes registradas) ----
+
+def _uso_semanal(talleres: list[dict], hoy: date):
+    """Órdenes registradas por semana (últimas SEMANAS_USO) y última actividad de cada taller."""
     desde = hoy - timedelta(days=7 * SEMANAS_USO - 1)
     desde_utc = limites_dia_ecuador(desde.isoformat())[0]
     uso: dict[str, list[int]] = {str(t["id"]): [0] * SEMANAS_USO for t in talleres}
@@ -271,13 +307,17 @@ def resumen_de_ingresos(meses: int):
             uso[tid][semana] += 1
         if str(r["fecha_hora"]) > ultima.get(tid, ""):
             ultima[tid] = str(r["fecha_hora"])
+    return uso, ultima
 
-    filas_talleres = []
+
+def _filas_de_talleres(talleres, planes, nombre_plan, pagado_por_taller, uso, ultima) -> list[dict]:
+    """Una fila por taller (orden alfabético) con plan, pagos, uso y salud."""
+    filas = []
     for t in sorted(talleres, key=lambda x: (x.get("nombre") or "").lower()):
         tid = str(t["id"])
         precio, periodo, codigo = precio_esperado(t, planes)
         pagado = pagado_por_taller.get(tid, {"total": 0.0, "n": 0, "ultimo": None})
-        filas_talleres.append({
+        filas.append({
             "id": t["id"], "nombre": t.get("nombre"), "email": t.get("email"),
             "estado_pago": t.get("estado_pago"), "plan_codigo": codigo, "plan": nombre_plan(codigo),
             "periodo": periodo, "precio": round(precio, 2), "vence": str(t.get("fecha_vencimiento") or "")[:10] or None,
@@ -286,17 +326,4 @@ def resumen_de_ingresos(meses: int):
             "uso_semanal": uso[tid], "ultima_actividad": ultima.get(tid),
             "salud": salud_taller(uso[tid]) if t.get("estado_pago") == "activo" else "suspendido",
         })
-
-    return {
-        "hoy": hoy.isoformat(),
-        "falta_migracion": falta_migracion,
-        "ingresos": {
-            "meses": serie, "total": total_periodo, "total_anterior": round(total_anterior, 2),
-            "cobrado_mes_actual": serie[-1]["total"] if serie else 0,
-            "mrr": round(mrr, 2), "por_cobrar_mes": round(por_cobrar_mes, 2),
-        },
-        "planes": [{**v, "mrr": round(v["mrr"], 2)} for v in sorted(mrr_por_plan.values(), key=lambda x: -x["mrr"])],
-        "nombres_planes": {c: p.get("nombre") for c, p in planes.items()},
-        "proximos_cobros": proximos[:8],
-        "talleres": filas_talleres,
-    }
+    return filas
