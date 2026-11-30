@@ -358,6 +358,19 @@
     <!-- Menú de acciones de una fila de la tabla de talleres -->
     <div id="res-menu" class="res-menu" role="menu" hidden></div>
 
-    <script src="admin_script.js?v=11"></script>
+    <!-- Lógica del panel, un archivo por responsabilidad (static/admin/). Comparten el
+         ámbito global y se cargan en este orden; inicio.js va al final. -->
+    <script src="admin/modal.js?v=12"></script>
+    <script src="admin/tema.js?v=12"></script>
+    <script src="admin/navegacion.js?v=12"></script>
+    <script src="admin/sesion.js?v=12"></script>
+    <script src="admin/resumen.js?v=12"></script>
+    <script src="admin/pagos.js?v=12"></script>
+    <script src="admin/talleres.js?v=12"></script>
+    <script src="admin/monitor-ia.js?v=12"></script>
+    <script src="admin/planes-datos.js?v=12"></script>
+    <script src="admin/modulos-taller.js?v=12"></script>
+    <script src="admin/planes.js?v=12"></script>
+    <script src="admin/inicio.js?v=12"></script>
 </body>
 </html>

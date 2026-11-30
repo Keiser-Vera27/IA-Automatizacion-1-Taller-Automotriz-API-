@@ -639,7 +639,26 @@
     </div> <!-- Cierra #plantilla-orden -->
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <script src="script.js?v=1023"></script>
+    <!-- Lógica de la app, un archivo por responsabilidad (static/js/). Comparten el
+         ámbito global y se cargan en este orden; ver static/js/LEEME.md -->
+    <script src="js/tema-y-movimiento.js?v=1024"></script>
+    <script src="js/sesion-y-modulos.js?v=1024"></script>
+    <script src="js/cierre-ordenes.js?v=1024"></script>
+    <script src="js/modal-aviso.js?v=1024"></script>
+    <script src="js/datos-faltantes.js?v=1024"></script>
+    <script src="js/cierre-sin-cobro.js?v=1024"></script>
+    <script src="js/garantias.js?v=1024"></script>
+    <script src="js/cuadre-caja.js?v=1024"></script>
+    <script src="js/panel-vehiculos.js?v=1024"></script>
+    <script src="js/chat-geor.js?v=1024"></script>
+    <script src="js/comprobantes.js?v=1024"></script>
+    <script src="js/comisiones.js?v=1024"></script>
+    <script src="js/navegacion.js?v=1024"></script>
+    <script src="js/dashboard.js?v=1024"></script>
+    <script src="js/vehiculos-clientes.js?v=1024"></script>
+    <script src="js/ordenes-del-dia.js?v=1024"></script>
+    <script src="js/cotizaciones.js?v=1024"></script>
+    <script src="js/catalogo-servicios.js?v=1024"></script>
     <!-- MODAL DE AVISO (centro de pantalla, con botón OK). Reutilizable: mostrarModal({...}) -->
     <div id="modal-aviso" class="modal-overlay" aria-hidden="true">
         <div class="modal-caja" role="alertdialog" aria-modal="true" aria-labelledby="modal-titulo" aria-describedby="modal-mensaje">

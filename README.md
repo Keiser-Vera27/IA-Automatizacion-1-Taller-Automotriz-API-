@@ -51,6 +51,13 @@ Reglas que se verifican en `tests/test_arquitectura.py`:
 5. Solo `backend/repositorios/` consulta Supabase.
 6. Ninguna ruta pasa de 40 líneas: valida el acceso y llama a un servicio.
 
+### Frontend
+
+La app (`static/index.html`) y el panel (`static/admin.html`) cargan su lógica
+desde `static/js/` y `static/admin/`, un archivo por área (cuadre de caja,
+chat con Geor IA, vehículos, cotizaciones...). Cada carpeta tiene un `LEEME.md`
+con la lista de archivos y las reglas de carga.
+
 ### Dónde va cada cosa nueva
 
 - Una ruta nueva: en el archivo de `backend/api/` de su área (o uno nuevo, registrado en `main.py`).
@@ -59,6 +66,8 @@ Reglas que se verifican en `tests/test_arquitectura.py`:
   (`backend/repositorios/`), nunca escrita dentro de una ruta o un servicio.
 - Un prompt: en `backend/ia/prompts.py`.
 - Un proveedor de IA nuevo: solo en `backend/ia/proveedores.py`.
+- Una función nueva de la app: en el archivo de `static/js/` de su área (o uno
+  nuevo, agregado en `index.html` antes de los archivos que lo usen al cargar).
 
 ## Ejecución local
 
