@@ -166,20 +166,11 @@ def cuadre_del_dia(fecha: str | None, cliente_seguro, taller_id):
     inicio_utc, fin_utc = limites_dia_ecuador(fecha)
 
     ordenes_cerradas = repo_reparaciones.terminadas_para_caja(taller_id, inicio_utc, fin_utc)
-
     egresos = repo_gastos.del_rango(cliente_seguro, taller_id, inicio_utc, fin_utc)
 
     # Movimiento de vehículos: cuántos ingresaron hoy y cuántos siguen en el taller
     ingresados_hoy = repo_reparaciones.contar_ingresadas(taller_id, inicio_utc, fin_utc)
-    hoy_iso = datetime.now(ZONA_ECUADOR).date().isoformat()
-    if not fecha or fecha >= hoy_iso:
-        pendientes_taller = repo_reparaciones.contar_pendientes(taller_id)
-    else:
-        # Cuadre de un día pasado: vehículos que seguían en el taller al final de
-        # ESE día (ingresaron hasta esa noche y no habían salido), no los de hoy.
-        siguen_pendientes = repo_reparaciones.contar_pendientes_hasta(taller_id, fin_utc)
-        salieron_despues = repo_reparaciones.contar_salidas_posteriores(taller_id, fin_utc)
-        pendientes_taller = siguen_pendientes + salieron_despues
+    pendientes_taller = _pendientes_al_cierre(taller_id, fecha, fin_utc)
 
     # Vehículos cerrados SIN COBRO hoy (garantías, sin presupuesto, etc.).
     # No suman a ingresos ni comisiones, pero se muestran para el control.
@@ -195,11 +186,65 @@ def cuadre_del_dia(fecha: str | None, cliente_seguro, taller_id):
     mapa_comisiones = {normalizar_nombre_tecnico(t["nombre"]): float(t.get("porcentaje_comision") or 0) for t in tecnicos_bd}
     nombres_oficiales = {normalizar_nombre_tecnico(t["nombre"]): t["nombre"].strip() for t in tecnicos_bd if t.get("nombre")}
 
-    # ---------------- Ingresos: por orden, por método de pago y por técnico ----------------
+    alertas: list[str] = []
+    ingresos = _resumir_ingresos(ordenes_cerradas, mapa_comisiones, nombres_oficiales, alertas)
+    egresos_res = _resumir_egresos(egresos, alertas)
+    total_ingresos, total_egresos = ingresos["total"], egresos_res["total"]
+
+    # Efectivo esperado en caja: los egresos del taller se pagan de caja (efectivo)
+    efectivo_cobrado = ingresos["por_metodo"].get("Efectivo", {}).get("total", 0.0)
+    efectivo_en_caja = efectivo_cobrado - total_egresos
+    ranking_tecnicos = _ranking_tecnicos(ingresos["rendimiento"])
+
+    return {
+        "fecha": fecha or datetime.now(ZONA_ECUADOR).strftime("%Y-%m-%d"),
+        # Totales
+        "total_ingresos": round(total_ingresos, 2),
+        "total_egresos": round(total_egresos, 2),
+        "neto": round(total_ingresos - total_egresos, 2),
+        "total_mano_obra": round(total_ingresos - ingresos["repuestos"], 2),
+        "total_repuestos": round(ingresos["repuestos"], 2),
+        "efectivo_cobrado": round(efectivo_cobrado, 2),
+        "efectivo_en_caja": round(efectivo_en_caja, 2),
+        "total_comisiones": round(sum(t["comision_a_pagar"] for t in ranking_tecnicos), 2),
+        # Desgloses
+        "ingresos_por_metodo": _ingresos_por_metodo(ingresos["por_metodo"], total_ingresos),
+        "ordenes_cerradas": ingresos["detalle"],
+        "egresos": egresos_res["detalle"],
+        "egresos_por_responsable": egresos_res["por_responsable"],
+        "rendimiento_tecnicos": ranking_tecnicos,
+        "vehiculos": {"ingresados_hoy": ingresados_hoy, "entregados_hoy": len(ordenes_cerradas),
+                      "cerrados_sin_cobro": len(cerrados_sin_cobro), "pendientes_en_taller": pendientes_taller},
+        "cerrados_sin_cobro": [
+            {"hora": hora_ecuador(c.get("fecha_salida")), "vehiculo": c.get("vehiculo") or "-",
+             "modelo": c.get("modelo") or "", "cliente": c.get("cliente") or "-",
+             "oficial": canonizar_tecnico(c.get("oficial"), nombres_oficiales) or "-",
+             "motivo": c.get("motivo_cierre") or "-", "detalle": c.get("detalle_cierre") or ""}
+            for c in cerrados_sin_cobro
+        ],
+        "alertas": alertas,
+    }
+
+
+def _pendientes_al_cierre(taller_id, fecha: str | None, fin_utc: str) -> int:
+    """Vehículos que seguían en el taller al final del día."""
+    hoy_iso = datetime.now(ZONA_ECUADOR).date().isoformat()
+    if not fecha or fecha >= hoy_iso:
+        return repo_reparaciones.contar_pendientes(taller_id)
+    # Cuadre de un día pasado: vehículos que seguían en el taller al final de
+    # ESE día (ingresaron hasta esa noche y no habían salido), no los de hoy.
+    siguen_pendientes = repo_reparaciones.contar_pendientes_hasta(taller_id, fin_utc)
+    salieron_despues = repo_reparaciones.contar_salidas_posteriores(taller_id, fin_utc)
+    return siguen_pendientes + salieron_despues
+
+
+def _resumir_ingresos(ordenes_cerradas: list[dict], mapa_comisiones: dict, nombres_oficiales: dict,
+                      alertas: list[str]) -> dict:
+    """Ingresos por orden, por método de pago y por técnico. Agrega a 'alertas'
+    los datos que impiden un cuadre correcto."""
     total_ingresos = total_repuestos = 0.0
     por_metodo: dict[str, dict] = {}
     rendimiento: dict[str, dict] = {}
-    alertas: list[str] = []
     detalle_ordenes = []
 
     for o in ordenes_cerradas:
@@ -233,19 +278,7 @@ def cuadre_del_dia(fecha: str | None, cliente_seguro, taller_id):
             reg["mano_de_obra"] += mano_de_obra
             reg["comision_a_pagar"] += mano_de_obra * (mapa_comisiones.get(normalizar_nombre_tecnico(tecnico), 0) / 100.0)
 
-        # Alertas: datos que impiden un cuadre correcto
-        if categoria == "Sin especificar":
-            alertas.append(f"{placa}: cobro de ${cobro:.2f} sin método de pago.")
-        elif categoria == "Otro":
-            alertas.append(f"{placa}: método de pago no reconocido ('{o.get('metodo_pago')}').")
-        elif categoria == "Transferencia" and not banco:
-            alertas.append(f"{placa}: transferencia de ${cobro:.2f} sin banco indicado.")
-        if cobro <= 0:
-            alertas.append(f"{placa}: orden cerrada con cobro $0.00.")
-        if not tecnico:
-            original = str(o.get("oficial") or "").strip()
-            alertas.append(f"{placa}: técnico '{original}' no está registrado (no genera comisión)."
-                           if original else f"{placa}: orden sin técnico asignado (no genera comisión).")
+        alertas.extend(_alertas_de_orden(o, placa, cobro, categoria, banco, tecnico))
 
         detalle_ordenes.append({
             "hora": hora_ecuador(o.get("fecha_salida")),
@@ -260,6 +293,30 @@ def cuadre_del_dia(fecha: str | None, cliente_seguro, taller_id):
             "cobro": round(cobro, 2),
         })
 
+    return {"total": total_ingresos, "repuestos": total_repuestos, "por_metodo": por_metodo,
+            "rendimiento": rendimiento, "detalle": detalle_ordenes}
+
+
+def _alertas_de_orden(o: dict, placa: str, cobro: float, categoria: str, banco: str, tecnico) -> list[str]:
+    """Datos de una orden que impiden un cuadre correcto."""
+    alertas = []
+    if categoria == "Sin especificar":
+        alertas.append(f"{placa}: cobro de ${cobro:.2f} sin método de pago.")
+    elif categoria == "Otro":
+        alertas.append(f"{placa}: método de pago no reconocido ('{o.get('metodo_pago')}').")
+    elif categoria == "Transferencia" and not banco:
+        alertas.append(f"{placa}: transferencia de ${cobro:.2f} sin banco indicado.")
+    if cobro <= 0:
+        alertas.append(f"{placa}: orden cerrada con cobro $0.00.")
+    if not tecnico:
+        original = str(o.get("oficial") or "").strip()
+        alertas.append(f"{placa}: técnico '{original}' no está registrado (no genera comisión)."
+                       if original else f"{placa}: orden sin técnico asignado (no genera comisión).")
+    return alertas
+
+
+def _ingresos_por_metodo(por_metodo: dict, total_ingresos: float) -> list[dict]:
+    """Ingresos agrupados por método de pago, en un orden fijo, con su porcentaje."""
     orden_metodos = ["Efectivo", "Transferencia", "Tarjeta", "Otro", "Sin especificar"]
     ingresos_por_metodo = []
     for nombre in orden_metodos:
@@ -273,8 +330,11 @@ def cuadre_del_dia(fecha: str | None, cliente_seguro, taller_id):
                 "bancos": sorted(({**b, "total": round(b["total"], 2)} for b in g["bancos"].values()),
                                  key=lambda x: x["total"], reverse=True),
             })
+    return ingresos_por_metodo
 
-    # ---------------- Egresos: detalle y total por responsable ----------------
+
+def _resumir_egresos(egresos: list[dict], alertas: list[str]) -> dict:
+    """Egresos con detalle y total por responsable."""
     total_egresos = 0.0
     por_responsable: dict[str, dict] = {}
     detalle_egresos = []
@@ -298,12 +358,12 @@ def cuadre_del_dia(fecha: str | None, cliente_seguro, taller_id):
 
     egresos_por_responsable = sorted(({**r, "total": round(r["total"], 2)} for r in por_responsable.values()),
                                      key=lambda x: x["total"], reverse=True)
+    return {"total": total_egresos, "detalle": detalle_egresos, "por_responsable": egresos_por_responsable}
 
-    # Efectivo esperado en caja: los egresos del taller se pagan de caja (efectivo)
-    efectivo_cobrado = por_metodo.get("Efectivo", {}).get("total", 0.0)
-    efectivo_en_caja = efectivo_cobrado - total_egresos
 
-    ranking_tecnicos = [
+def _ranking_tecnicos(rendimiento: dict) -> list[dict]:
+    """Técnicos ordenados por lo que generaron, con su comisión."""
+    return [
         {
             "tecnico": nombre,
             "trabajos": d["trabajos"],
@@ -313,32 +373,3 @@ def cuadre_del_dia(fecha: str | None, cliente_seguro, taller_id):
         }
         for nombre, d in sorted(rendimiento.items(), key=lambda item: item[1]["total_generado"], reverse=True)
     ]
-
-    return {
-        "fecha": fecha or datetime.now(ZONA_ECUADOR).strftime("%Y-%m-%d"),
-        # Totales
-        "total_ingresos": round(total_ingresos, 2),
-        "total_egresos": round(total_egresos, 2),
-        "neto": round(total_ingresos - total_egresos, 2),
-        "total_mano_obra": round(total_ingresos - total_repuestos, 2),
-        "total_repuestos": round(total_repuestos, 2),
-        "efectivo_cobrado": round(efectivo_cobrado, 2),
-        "efectivo_en_caja": round(efectivo_en_caja, 2),
-        "total_comisiones": round(sum(t["comision_a_pagar"] for t in ranking_tecnicos), 2),
-        # Desgloses
-        "ingresos_por_metodo": ingresos_por_metodo,
-        "ordenes_cerradas": detalle_ordenes,
-        "egresos": detalle_egresos,
-        "egresos_por_responsable": egresos_por_responsable,
-        "rendimiento_tecnicos": ranking_tecnicos,
-        "vehiculos": {"ingresados_hoy": ingresados_hoy, "entregados_hoy": len(ordenes_cerradas),
-                      "cerrados_sin_cobro": len(cerrados_sin_cobro), "pendientes_en_taller": pendientes_taller},
-        "cerrados_sin_cobro": [
-            {"hora": hora_ecuador(c.get("fecha_salida")), "vehiculo": c.get("vehiculo") or "-",
-             "modelo": c.get("modelo") or "", "cliente": c.get("cliente") or "-",
-             "oficial": canonizar_tecnico(c.get("oficial"), nombres_oficiales) or "-",
-             "motivo": c.get("motivo_cierre") or "-", "detalle": c.get("detalle_cierre") or ""}
-            for c in cerrados_sin_cobro
-        ],
-        "alertas": alertas,
-    }

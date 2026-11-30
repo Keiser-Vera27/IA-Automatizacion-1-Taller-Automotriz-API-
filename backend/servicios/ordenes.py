@@ -132,30 +132,13 @@ def validar_orden_trabajo(d: dict, taller_id, mapa_tecnicos: dict[str, str], tex
     texto_trabajo = f"{d.get('trabajo_realizado', '')} {d.get('motivo', '')}".lower()
     es_mostrador = placa in ("", "S/C") and ("mostrador" in texto_trabajo or "compra de repuesto" in texto_trabajo)
 
-
     ultima = None
     if placa and placa != "S/C":
         filas = repo_reparaciones.ultima_de_placa(taller_id, placa)
         ultima = filas[0] if filas else None
     pendiente = bool(ultima and ultima.get("estado") == "Pendiente")
 
-    # ¿Este mensaje cierra la orden? (candado 1: la IA dice "cierre";
-    # candado 2: el texto tiene una señal clara de terminado/cobrado)
-    propone_cierre = d.get("etapa") == "cierre" and hay_senal_cierre(texto)
-    cierre_descartado = d.get("etapa") == "cierre" and not propone_cierre
-    se_cierra = d["cierra"] if isinstance(d.get("cierra"), bool) else propone_cierre
-    if cierre_descartado:
-        # La IA dijo "cierre" pero el texto no lo confirma. Sin orden abierta el
-        # vehículo recién LLEGA (ingreso: lo pedido es el motivo, no un trabajo);
-        # con orden abierta es un avance.
-        d["etapa"] = "avance" if pendiente else "ingreso"
-    # En un ingreso/avance el cobro nunca se toma (evita el precio del catálogo como cobro)
-    if not se_cierra:
-        d["cobro"] = 0.0
-    if d.get("etapa") == "ingreso" and not se_cierra:
-        d["trabajos_nuevos"], d["trabajo_realizado"] = [], ""
-    else:
-        d["trabajos_nuevos"] = normalizar_trabajos_nuevos(d, taller_id)
+    se_cierra, cierre_descartado = _decidir_etapa(d, texto, pendiente, taller_id)
 
     # Trabajos que tendrá la orden (los ya registrados + los de este mensaje)
     existentes_orden = trabajos_de_orden(ultima) if pendiente else []
@@ -163,115 +146,16 @@ def validar_orden_trabajo(d: dict, taller_id, mapa_tecnicos: dict[str, str], tex
     claves_existentes = {_sin_tildes(t["descripcion"]).strip() for t in existentes_orden}
     lineas_nuevas = [t for t in d["trabajos_nuevos"] if _sin_tildes(t["descripcion"]).strip() not in claves_existentes]
 
-    # Materiales: los ya usados en la orden + los que consumirán los trabajos
-    # nuevos (kits del catálogo) y los repuestos nombrados en el mensaje
-    materiales_previos = []
-    if pendiente:
-        try:
-            for r in repo_reparaciones.detalles_con_inventario(ultima["id"]):
-                inv = r.get("inventario") or {}
-                materiales_previos.append({"codigo": inv.get("codigo", ""), "nombre": inv.get("nombre", ""),
-                                           "cantidad": r.get("cantidad") or 0, "precio_unitario": float(r.get("precio_unitario") or 0),
-                                           "incluido": bool(r.get("incluido")), "origen": r.get("origen") or "manual",
-                                           "trabajo": r.get("trabajo"), "ya_registrado": True})
-        except Exception as e:
-            print(f"No se pudieron leer los materiales de la orden: {e}")
-    cilindros_vehiculo = d.get("cilindros") or (ultima or {}).get("cilindros")
-    vista_materiales = materiales_segun_modulos(
-        taller_id, lineas_nuevas, d.get("modelo") or (ultima or {}).get("modelo") or "",
-        cilindros_vehiculo, [r for r in (d.get("repuestos_usados") or []) if isinstance(r, dict)])
-    materiales_orden = materiales_previos + vista_materiales["items"]
+    materiales_orden, avisos_materiales = _materiales_de_la_orden(d, taller_id, ultima, pendiente, lineas_nuevas)
 
     # Total: el cobro dicho en el mensaje o la suma de trabajos + materiales que se cobran aparte
     total_orden = float(d.get("cobro") or 0) or round(total_trabajos(trabajos_orden) + total_materiales_cobrables(materiales_orden), 2)
 
-    def efectivo(campo):
-        """Valor que quedará guardado: el nuevo o, si no viene, el heredado."""
-        nuevo = str(d.get(campo) or "").strip()
-        if nuevo and nuevo.lower() != "none":
-            return nuevo
-        # Motivo, técnico y kilometraje solo se heredan de una orden abierta
-        # (en cada visita nueva el vehículo llega con otro kilometraje)
-        if campo in ("motivo", "oficial", "kilometraje") and not pendiente:
-            return ""
-        return str((ultima or {}).get(campo) or "").strip()
-
+    efectivo = _valor_efectivo(d, ultima, pendiente)
     faltantes = []
-    def falta(campo, etiqueta, problema="falta", valor="", opcional=False):
-        faltantes.append({"campo": campo, "etiqueta": etiqueta, "problema": problema,
-                          "valor": valor, "opcional": opcional})
-
     if not es_mostrador:
-        # Se guarda el técnico tal como vino para poder mostrar el error
-        oficial_escrito = str(d.get("oficial") or "").strip()
-        d["oficial"] = canonizar_tecnico(oficial_escrito, mapa_tecnicos) or ""
-        for campo, etiqueta in CAMPOS_OBLIGATORIOS_ORDEN:
-            obligatorio = se_cierra or campo in CAMPOS_SOLO_INGRESO
-            if obligatorio:
-                valor = efectivo(campo)
-            else:
-                # Ingreso: el dato es opcional. Solo se revisa si se escribió
-                # en ESTE mensaje (no se vuelve a reclamar un dato heredado).
-                valor = oficial_escrito if campo == "oficial" else str(d.get(campo) or "").strip()
-                if not valor or valor.lower() == "none":
-                    continue
-            opcional = not obligatorio
-
-            if campo == "vehiculo":
-                if not placa or placa == "S/C":
-                    falta(campo, etiqueta)
-            elif campo == "cliente":
-                if not valor:
-                    falta(campo, etiqueta)
-                elif len(valor.split()) < 2:
-                    falta(campo, etiqueta, "escribe nombre y apellido", valor)
-            elif campo == "oficial":
-                if not canonizar_tecnico(valor, mapa_tecnicos):
-                    escrito = oficial_escrito or valor
-                    falta(campo, etiqueta, f"'{escrito}' no es un técnico registrado" if escrito else "falta",
-                          escrito, opcional)
-            elif campo == "telefono":
-                tel, ok = normalizar_telefono_ec(valor)
-                if not valor:
-                    falta(campo, etiqueta)
-                elif not ok:
-                    falta(campo, etiqueta, "número no válido (ej. 0991234567)", valor, opcional)
-                elif d.get("telefono"):
-                    d["telefono"] = tel
-            elif campo == "kilometraje":
-                km = normalizar_kilometraje(valor)
-                if not valor:
-                    falta(campo, etiqueta)
-                elif km is None:
-                    falta(campo, etiqueta, "número no válido (ej. 85400)", valor, opcional)
-                elif d.get("kilometraje"):
-                    d["kilometraje"] = str(km)
-            elif campo == "cedula":
-                ced, error = validar_identificacion_ec(valor)
-                if error:
-                    falta(campo, etiqueta, error, "" if error == "falta" else valor, opcional)
-                elif d.get("cedula"):
-                    d["cedula"] = ced
-            elif not valor:
-                falta(campo, etiqueta)
-
-    # Al cerrar, es obligatorio que la orden tenga al menos un trabajo realizado
-    if se_cierra and not es_mostrador and not trabajos_orden:
-        falta("trabajo_realizado", "Servicio realizado o solución brindada")
-
-    # Al cerrar, debe haber un valor cobrado (el dicho o la suma de los trabajos).
-    # Si no se cobró nada, se usa el botón "Cerrar orden" (sin cobro).
-    if se_cierra and total_orden <= 0:
-        falta("cobro", "Valor total cobrado ($)")
-
-    # Al cobrar, el método de pago es obligatorio para poder cuadrar caja
-    if se_cierra and total_orden > 0:
-        categoria, banco = normalizar_metodo_pago(efectivo("metodo_pago"), efectivo("banco"))
-        if categoria in ("Sin especificar", "Otro"):
-            falta("metodo_pago", "Método de pago", "falta" if categoria == "Sin especificar" else "no reconocido",
-                  efectivo("metodo_pago"))
-        elif categoria == "Transferencia" and not banco:
-            falta("banco", "Banco de la transferencia")
+        faltantes += _revisar_datos_del_vehiculo(d, placa, se_cierra, mapa_tecnicos, efectivo)
+    faltantes += _revisar_cierre(se_cierra, es_mostrador, trabajos_orden, total_orden, efectivo)
 
     # Aviso de garantía: solo al INGRESAR un vehículo (no al cerrar su orden)
     garantia = None
@@ -291,7 +175,7 @@ def validar_orden_trabajo(d: dict, taller_id, mapa_tecnicos: dict[str, str], tex
                                                    "incluido", "origen", "trabajo")},
                         "editable": m.get("origen") == "manual" and not m.get("ya_registrado")}
                        for m in materiales_orden],
-        "avisos_materiales": vista_materiales["avisos"],
+        "avisos_materiales": avisos_materiales,
         "cobro_indicado": float(d.get("cobro") or 0) > 0,
         "cierre_descartado": cierre_descartado,
         "tecnico": canonizar_tecnico(efectivo("oficial"), mapa_tecnicos) or "",
@@ -302,6 +186,158 @@ def validar_orden_trabajo(d: dict, taller_id, mapa_tecnicos: dict[str, str], tex
              if not efectivo(c) or (c == "oficial" and not canonizar_tecnico(efectivo(c), mapa_tecnicos))],
     }
     return d, faltantes, contexto
+
+
+def _decidir_etapa(d: dict, texto: str, pendiente: bool, taller_id) -> tuple[bool, bool]:
+    """
+    ¿Este mensaje cierra la orden? (candado 1: la IA dice "cierre"; candado 2:
+    el texto tiene una señal clara de terminado/cobrado). Ajusta en 'd' la
+    etapa, el cobro y los trabajos nuevos. Devuelve (se_cierra, cierre_descartado).
+    """
+    propone_cierre = d.get("etapa") == "cierre" and hay_senal_cierre(texto)
+    cierre_descartado = d.get("etapa") == "cierre" and not propone_cierre
+    se_cierra = d["cierra"] if isinstance(d.get("cierra"), bool) else propone_cierre
+    if cierre_descartado:
+        # La IA dijo "cierre" pero el texto no lo confirma. Sin orden abierta el
+        # vehículo recién LLEGA (ingreso: lo pedido es el motivo, no un trabajo);
+        # con orden abierta es un avance.
+        d["etapa"] = "avance" if pendiente else "ingreso"
+    # En un ingreso/avance el cobro nunca se toma (evita el precio del catálogo como cobro)
+    if not se_cierra:
+        d["cobro"] = 0.0
+    if d.get("etapa") == "ingreso" and not se_cierra:
+        d["trabajos_nuevos"], d["trabajo_realizado"] = [], ""
+    else:
+        d["trabajos_nuevos"] = normalizar_trabajos_nuevos(d, taller_id)
+    return se_cierra, cierre_descartado
+
+
+def _materiales_de_la_orden(d: dict, taller_id, ultima: dict | None, pendiente: bool,
+                            lineas_nuevas: list[dict]) -> tuple[list[dict], list]:
+    """Materiales: los ya usados en la orden + los que consumirán los trabajos
+    nuevos (kits del catálogo) y los repuestos nombrados en el mensaje.
+    Devuelve (materiales, avisos)."""
+    materiales_previos = []
+    if pendiente:
+        try:
+            for r in repo_reparaciones.detalles_con_inventario(ultima["id"]):
+                inv = r.get("inventario") or {}
+                materiales_previos.append({"codigo": inv.get("codigo", ""), "nombre": inv.get("nombre", ""),
+                                           "cantidad": r.get("cantidad") or 0, "precio_unitario": float(r.get("precio_unitario") or 0),
+                                           "incluido": bool(r.get("incluido")), "origen": r.get("origen") or "manual",
+                                           "trabajo": r.get("trabajo"), "ya_registrado": True})
+        except Exception as e:
+            print(f"No se pudieron leer los materiales de la orden: {e}")
+    cilindros_vehiculo = d.get("cilindros") or (ultima or {}).get("cilindros")
+    vista_materiales = materiales_segun_modulos(
+        taller_id, lineas_nuevas, d.get("modelo") or (ultima or {}).get("modelo") or "",
+        cilindros_vehiculo, [r for r in (d.get("repuestos_usados") or []) if isinstance(r, dict)])
+    return materiales_previos + vista_materiales["items"], vista_materiales["avisos"]
+
+
+def _valor_efectivo(d: dict, ultima: dict | None, pendiente: bool):
+    """Devuelve una función que da el valor que quedará guardado en cada campo:
+    el nuevo o, si no viene, el heredado de la última orden."""
+    def efectivo(campo):
+        nuevo = str(d.get(campo) or "").strip()
+        if nuevo and nuevo.lower() != "none":
+            return nuevo
+        # Motivo, técnico y kilometraje solo se heredan de una orden abierta
+        # (en cada visita nueva el vehículo llega con otro kilometraje)
+        if campo in ("motivo", "oficial", "kilometraje") and not pendiente:
+            return ""
+        return str((ultima or {}).get(campo) or "").strip()
+    return efectivo
+
+
+def _faltante(campo, etiqueta, problema="falta", valor="", opcional=False) -> dict:
+    return {"campo": campo, "etiqueta": etiqueta, "problema": problema, "valor": valor, "opcional": opcional}
+
+
+def _revisar_datos_del_vehiculo(d: dict, placa: str, se_cierra: bool, mapa_tecnicos: dict, efectivo) -> list[dict]:
+    """Datos obligatorios de la orden (placa, cliente, técnico, teléfono, km,
+    cédula...). Normaliza en 'd' los que están bien escritos."""
+    faltantes = []
+    # Se guarda el técnico tal como vino para poder mostrar el error
+    oficial_escrito = str(d.get("oficial") or "").strip()
+    d["oficial"] = canonizar_tecnico(oficial_escrito, mapa_tecnicos) or ""
+    for campo, etiqueta in CAMPOS_OBLIGATORIOS_ORDEN:
+        obligatorio = se_cierra or campo in CAMPOS_SOLO_INGRESO
+        if obligatorio:
+            valor = efectivo(campo)
+        else:
+            # Ingreso: el dato es opcional. Solo se revisa si se escribió
+            # en ESTE mensaje (no se vuelve a reclamar un dato heredado).
+            valor = oficial_escrito if campo == "oficial" else str(d.get(campo) or "").strip()
+            if not valor or valor.lower() == "none":
+                continue
+        opcional = not obligatorio
+
+        if campo == "vehiculo":
+            if not placa or placa == "S/C":
+                faltantes.append(_faltante(campo, etiqueta))
+        elif campo == "cliente":
+            if not valor:
+                faltantes.append(_faltante(campo, etiqueta))
+            elif len(valor.split()) < 2:
+                faltantes.append(_faltante(campo, etiqueta, "escribe nombre y apellido", valor))
+        elif campo == "oficial":
+            if not canonizar_tecnico(valor, mapa_tecnicos):
+                escrito = oficial_escrito or valor
+                faltantes.append(_faltante(campo, etiqueta, f"'{escrito}' no es un técnico registrado" if escrito else "falta",
+                                           escrito, opcional))
+        elif campo == "telefono":
+            tel, ok = normalizar_telefono_ec(valor)
+            if not valor:
+                faltantes.append(_faltante(campo, etiqueta))
+            elif not ok:
+                faltantes.append(_faltante(campo, etiqueta, "número no válido (ej. 0991234567)", valor, opcional))
+            elif d.get("telefono"):
+                d["telefono"] = tel
+        elif campo == "kilometraje":
+            km = normalizar_kilometraje(valor)
+            if not valor:
+                faltantes.append(_faltante(campo, etiqueta))
+            elif km is None:
+                faltantes.append(_faltante(campo, etiqueta, "número no válido (ej. 85400)", valor, opcional))
+            elif d.get("kilometraje"):
+                d["kilometraje"] = str(km)
+        elif campo == "cedula":
+            ced, error = validar_identificacion_ec(valor)
+            if error:
+                faltantes.append(_faltante(campo, etiqueta, error, "" if error == "falta" else valor, opcional))
+            elif d.get("cedula"):
+                d["cedula"] = ced
+        elif not valor:
+            faltantes.append(_faltante(campo, etiqueta))
+    return faltantes
+
+
+def _revisar_cierre(se_cierra: bool, es_mostrador: bool, trabajos_orden: list, total_orden: float,
+                    efectivo) -> list[dict]:
+    """Lo que exige un cierre: trabajo realizado, valor cobrado y método de pago."""
+    faltantes = []
+    # Al cerrar, es obligatorio que la orden tenga al menos un trabajo realizado
+    if se_cierra and not es_mostrador and not trabajos_orden:
+        faltantes.append(_faltante("trabajo_realizado", "Servicio realizado o solución brindada"))
+
+    # Al cerrar, debe haber un valor cobrado (el dicho o la suma de los trabajos).
+    # Si no se cobró nada, se usa el botón "Cerrar orden" (sin cobro).
+    if se_cierra and total_orden <= 0:
+        faltantes.append(_faltante("cobro", "Valor total cobrado ($)"))
+
+    # Al cobrar, el método de pago es obligatorio para poder cuadrar caja
+    if se_cierra and total_orden > 0:
+        categoria, banco = normalizar_metodo_pago(efectivo("metodo_pago"), efectivo("banco"))
+        if categoria in ("Sin especificar", "Otro"):
+            faltantes.append(_faltante("metodo_pago", "Método de pago",
+                                       "falta" if categoria == "Sin especificar" else "no reconocido",
+                                       efectivo("metodo_pago")))
+        elif categoria == "Transferencia" and not banco:
+            faltantes.append(_faltante("banco", "Banco de la transferencia"))
+    return faltantes
+
+
 # ==============================================================================
 # EXPORTACIONES E INVENTARIOS
 # ==============================================================================
