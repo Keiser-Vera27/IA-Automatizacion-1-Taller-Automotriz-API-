@@ -1,0 +1,145 @@
+"""
+Construcción del prompt que extrae una orden de trabajo de un texto libre.
+"""
+
+
+from backend.core.config import supabase
+from backend.servicios.modulos import modulo_activo
+
+def construir_prompt_extraccion(taller_id, texto: str, nombres_tecnicos: list[str]) -> str:
+    """Prompt de extracción de registros (reparación/gasto/inventario/devolución).
+    Se usa en dos lugares: la pre-validación síncrona de /procesar-mensaje y el
+    trabajador de la cola (cuando el mensaje llegó sin datos pre-extraídos)."""
+    lista_tecnicos_str = ", ".join(nombres_tecnicos) if nombres_tecnicos else "(no hay técnicos registrados)"
+
+    # Catálogo de servicios
+    try:
+        servicios_res = supabase.table("servicios").select("*").eq("taller_id", taller_id).execute()
+        lista_servicios_str = "No hay servicios registrados aún."
+        if servicios_res.data:
+            lista_servicios_str = "\n".join([
+                f"- {s.get('nombre_servicio', s.get('nombre', 'Servicio'))}: ${s.get('precio_base', s.get('precio', 0.0))}" 
+                for s in servicios_res.data
+            ])
+    except Exception as e:
+        print(f"Error interno leyendo el catálogo de servicios: {e}")
+        lista_servicios_str = "Catálogo de servicios no disponible."
+
+    # Catálogo de repuestos en inventario: sin esto, la IA no tiene forma de
+    # saber qué "codigo" poner en repuestos_usados cuando el mensaje solo
+    # menciona el nombre de la pieza (ej. "usé un filtro de aceite"), y
+    # repuestos_usados queda vacío aunque sí se haya usado un repuesto real.
+    try:
+        if not modulo_activo(taller_id, "inventario"):
+            raise LookupError("sin módulo de inventario")
+        inventario_res = supabase.table("inventario").select("codigo, nombre").eq("taller_id", taller_id).limit(500).execute()
+        lista_inventario_str = "No hay repuestos registrados en el inventario aún."
+        if inventario_res.data:
+            lista_inventario_str = "\n".join([
+                f"- {i.get('codigo', 'S/C')}: {i.get('nombre', '')}"
+                for i in inventario_res.data
+            ])
+    except LookupError:
+        lista_inventario_str = ("Este taller NO lleva inventario: nunca uses los tipos 'inventario' ni 'devolucion' "
+                                "y deja repuestos_usados vacío.")
+    except Exception as e:
+        print(f"Error interno leyendo el inventario: {e}")
+        lista_inventario_str = "Catálogo de inventario no disponible."
+
+    # PROMPT CON EXTRACCIÓN MEJORADA DE CÉDULA Y BANCO
+    prompt = f"""
+    Eres un asistente contable inteligente de un taller mecánico.
+    Analiza el siguiente mensaje y clasifícalo ESTRICTAMENTE en una de estas 4 categorías: 'reparacion', 'gasto', 'inventario' o 'devolucion'.
+
+    REGLA DE VENTAS DIRECTAS AL MOSTRADOR:
+    Si el mensaje describe la venta de un repuesto a un cliente que no ingresó su vehículo (ej. "se le vendió...", "compró...", "llevó un repuesto"), OBLIGATORIAMENTE es una 'reparacion' con etapa "cierre".
+    - Escribe "Venta de repuestos al mostrador" en el campo 'trabajo_realizado'.
+    - En el campo 'motivo', escribe "Compra de repuesto".
+    - Pon la placa del vehículo obligatoriamente como "S/C" (Sin Código).
+
+    Catálogo oficial de servicios y precios base de este taller:
+    {lista_servicios_str}
+
+    Catálogo de repuestos en inventario (código: nombre):
+    {lista_inventario_str}
+
+    REGLA DE REPUESTOS USADOS:
+    Si el mensaje menciona que se usó, cambió o vendió un repuesto (por nombre o por código), 
+    BUSCA en el catálogo de inventario de arriba cuál coincide y pon su "codigo" EXACTO en 
+    'repuestos_usados'. Si el repuesto mencionado no se parece a ninguno del catálogo, NO lo 
+    inventes: omítelo de 'repuestos_usados' (mejor dejarlo fuera que inventar un código que no existe).
+
+    REGLA DE PRECIO NEGOCIADO DE REPUESTOS:
+    Si el mensaje dice a qué precio se vendió o se dejó un repuesto (ej. "el TPS se le dejó en 30$",
+    "la bomba a 45", "se le cobró 12 el filtro"), pon ese valor en 'precio_unitario' de ESE repuesto
+    (precio por unidad). Si no se menciona su precio, deja 'precio_unitario' en null (el sistema
+    usará el precio del inventario). Ese precio NO es el 'cobro' total de la orden.
+
+    ETAPA DE LA ORDEN (campo "etapa", OBLIGATORIO en reparaciones). Es la regla MÁS IMPORTANTE:
+    - "ingreso": el vehículo LLEGA al taller. Lo que el cliente PIDE o el problema que reporta
+      (ej. "quiere mantenimiento a inyectores", "llega por ruido en frenos") va SOLO en 'motivo'.
+      En un ingreso: trabajos_nuevos = [], trabajo_realizado = "", cobro = 0. Aunque lo pedido
+      coincida con un servicio del catálogo, SIGUE SIENDO el motivo, NO un trabajo hecho.
+    - "avance": el vehículo YA está en el taller y se reporta un trabajo adicional, un hallazgo
+      o un repuesto a cambiar (ej. "se encontró la bobina 2 dañada, se cambia", "también se le
+      hace ABC"). Cada trabajo va como un elemento de trabajos_nuevos. cobro = 0.
+    - "cierre": SOLO si el mensaje dice EXPLÍCITAMENTE que se terminó, está listo, se entregó,
+      se cobró o el cliente pagó / retiró el vehículo. Si hay duda, NO es cierre.
+    - Un mismo mensaje puede traer ingreso y cierre juntos (ej. "llegó Juan con el Spark, se le
+      cambió el aceite y se cobraron 35") -> etapa "cierre", con motivo y trabajos_nuevos.
+
+    PRECIOS DE LOS TRABAJOS (trabajos_nuevos):
+    1. Si el mensaje menciona el precio de ese trabajo, usa ese precio.
+    2. Si no, y el trabajo coincide con un servicio del catálogo, usa su 'precio_base'.
+    3. Si no, precio 0.0.
+
+    COBRO: SOLO en etapa "cierre" y SOLO si el mensaje menciona el monto total cobrado o pagado
+    (respeta descuentos o rebajas). Si no se menciona, cobro = 0.0 (el sistema sumará los trabajos).
+
+    Responde en JSON con esta estructura EXACTA:
+    {{
+      "tipo": "reparacion" | "gasto" | "inventario" | "devolucion",
+      "reparacion": {{
+          "vehiculo": "EXTRAE SOLO LA PLACA AQUÍ (sin guiones, ej. ABB3322). Si es venta directa, usa 'S/C'",
+          "modelo": "Marca y modelo (ej. Chevrolet Sail)",
+          "color": "Color del auto (ej. negro)",
+          "anio": "Año (ej. 2023)",
+          "cilindraje": "Cilindraje (ej. 1.4)",
+          "kilometraje": "Kilometraje del odómetro SOLO en números, sin puntos ni 'km' (ej. 'ingresa con 85.400 km' -> 85400). Vacío si no se menciona.",
+          "cilindros": "Número de cilindros del motor SOLO si se menciona (ej. 'V6' -> 6, '4 cilindros' -> 4). Vacío si no.",
+          "garantia_dias": "SOLO si el mensaje indica la garantía entregada: en DÍAS (ej. '3 meses de garantía' -> 90, '1 año' -> 365, 'sin garantía' -> 0). Vacío si no se menciona.",
+          "garantia_km": "SOLO si el mensaje indica garantía en kilómetros (ej. 'o 5.000 km' -> 5000). Vacío si no se menciona.",
+          "cliente": "Nombre del cliente",
+          "cedula": "Número de cédula, RUC o CI en texto plano (ej. 1205888769)",
+          "telefono": "Número de teléfono (si se menciona)",
+          "motivo": "Razón de ingreso o fallo reportado (ej. 'fallo de cilindro').",
+          "etapa": "ingreso" | "avance" | "cierre",
+          "trabajos_nuevos": [
+              {{"descripcion": "Trabajo hecho o por hacer en ESTE mensaje (nombre del catálogo si coincide). Vacío [] en un ingreso.", "precio": 0.0}}
+          ],
+          "trabajo_realizado": "Resumen de los trabajos hechos SOLO en avance o cierre. En un ingreso, SIEMPRE vacío.",
+          "oficial": "DEBES elegir estrictamente uno de esta lista: [{lista_tecnicos_str}]. Si el mensaje no menciona un técnico o no coincide con ninguno, déjalo vacío (\"\"). NUNCA inventes un nombre.",
+          "cobro": "0.0 salvo en un cierre que mencione el monto cobrado",
+          "metodo_pago": "efectivo, transferencia, tarjeta, etc.",
+          "banco": "Nombre exacto del banco si es transferencia (ej. Pichincha, Guayaquil, Produbanco, Pacifico)",
+          "repuestos_usados": [
+              {{"codigo": "codigo_repuesto_EXACTO_del_catalogo", "cantidad": 1, "precio_unitario": null}}
+          ]
+      }} | null,
+      "gasto": {{
+          "monto": 0.0,
+          "motivo": "",
+          "vehiculo": "placa o N/A",
+          "responsable": ""
+      }} | null,
+      "inventario": {{
+          "codigo": "", "nombre": "", "marca": "", "cantidad": 0, "costo": 0.0, "precio_venta": 0.0, "proveedor": ""
+      }} | null,
+      "devolucion": {{
+          "codigo": "", "cantidad": 0, "motivo": ""
+      }} | null
+    }}
+
+    Mensaje: "{texto}"
+    """
+    return prompt
