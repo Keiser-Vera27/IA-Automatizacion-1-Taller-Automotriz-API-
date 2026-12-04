@@ -3657,3 +3657,227 @@ html[data-theme="light"] #login-container .campo-clave:focus-within .ver-clave {
 /* 3. Ficha de "Vehículos y clientes": respiro al final del panel con scroll */
 .veh-col-detalle { padding-bottom: 24px; }
 .veh-col-detalle #ficha-vehiculo > :last-child { margin-bottom: 0; }
+
+/* ==========================================================================
+   MÓVIL (< 768 px): cuatro correcciones de interfaz
+   1. Logo de la barra visible en modo claro + saludo con jerarquía
+   2. Lista de vehículos: cada registro es una tarjeta separada
+   3. Menú lateral ("Más") con fondo opaco y velo oscuro detrás
+   4. Chat de Geor IA: mensajes y compositor en columnas que no se pisan
+   El escritorio no cambia: todo va dentro de media queries de celular,
+   salvo el símbolo claro, que solo se muestra donde ya se mostraba el compacto.
+   ========================================================================== */
+
+/* ---------- 1a. Símbolo compacto según el tema ---------- */
+/* Por defecto (y en escritorio) ningún símbolo compacto se ve */
+.barra-app .logo-barra.compacto.claro { display: none; }
+@media (max-width: 959px) {
+    /* Oscuro: trazos blancos; claro: trazos tinta (#16112A, el mismo del logotipo) */
+    .barra-app .logo-barra.compacto.oscuro { display: block; }
+    .barra-app .logo-barra.compacto.claro { display: none; }
+    html[data-theme="light"] .barra-app .logo-barra.compacto.oscuro { display: none; }
+    html[data-theme="light"] .barra-app .logo-barra.compacto.claro { display: block; }
+}
+
+/* ---------- 1b. Saludo: tarjeta con saludo, nombre del taller y fecha ---------- */
+@media (max-width: 767px) {
+    #vista-chat .saludo { gap: 12px; padding: 0; }
+    /* Contenedor sutil: el bloque deja de ser texto suelto sobre el fondo */
+    #vista-chat .saludo > div:first-child {
+        position: relative; overflow: hidden;
+        padding: 16px 18px 14px; border-radius: 20px;
+        background: linear-gradient(140deg, #FFFFFF 0%, #F6F1FF 100%);
+        border: 1px solid rgba(124, 58, 237, 0.14);
+        box-shadow: 0 12px 28px -18px rgba(88, 28, 135, 0.35);
+    }
+    html[data-theme="dark"] #vista-chat .saludo > div:first-child {
+        background: linear-gradient(140deg, rgba(255, 255, 255, 0.08) 0%, rgba(165, 139, 255, 0.10) 100%);
+        border-color: rgba(255, 255, 255, 0.12);
+        box-shadow: 0 16px 36px -20px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        backdrop-filter: var(--vidrio-blur); -webkit-backdrop-filter: var(--vidrio-blur);
+    }
+    /* Halo de marca en la esquina (decorativo, no tapa el texto) */
+    #vista-chat .saludo > div:first-child::after {
+        content: ""; position: absolute; top: -70px; right: -60px; width: 180px; height: 160px; pointer-events: none;
+        background: radial-gradient(closest-side, rgba(139, 92, 246, 0.16), transparent 70%);
+    }
+    html[data-theme="dark"] #vista-chat .saludo > div:first-child::after {
+        background: radial-gradient(closest-side, rgba(214, 245, 106, 0.14), transparent 70%);
+    }
+
+    /* Saludo ("Buenos días,"): línea corta, color de marca, peso medio */
+    #vista-chat .saludo h1 {
+        position: relative; z-index: 1;
+        font-family: var(--fuente-ui); font-size: 0.875rem; font-weight: 650; line-height: 1.3;
+        letter-spacing: 0.005em; color: #6D28D9;
+    }
+    html[data-theme="dark"] #vista-chat .saludo h1 { color: #C7B8FF; }
+
+    /* Nombre del taller: protagonista, 800 con tracking apretado */
+    #vista-chat .saludo h1 .nombre-taller {
+        display: block; margin-top: 4px;
+        font-size: clamp(1.5rem, 6.6vw, 1.875rem); font-weight: 800; line-height: 1.12;
+        letter-spacing: -0.025em; color: #1E1B4B;
+        text-wrap: balance; overflow-wrap: anywhere;
+    }
+    html[data-theme="dark"] #vista-chat .saludo h1 .nombre-taller { color: #FFFFFF; }
+
+    /* Fecha y subtítulo: separados por una línea fina, tono más tenue */
+    #vista-chat .saludo p {
+        position: relative; z-index: 1;
+        margin: 12px 0 0; padding-top: 10px; border-top: 1px solid rgba(124, 58, 237, 0.12);
+        font-size: 0.8125rem; line-height: 1.45; font-weight: 500; color: #5B6478;
+    }
+    html[data-theme="dark"] #vista-chat .saludo p { border-top-color: rgba(255, 255, 255, 0.10); color: #B4B0D6; }
+}
+
+/* ---------- 2. Vehículos: cada registro como tarjeta independiente ---------- */
+@media (max-width: 767px) {
+    /* El panel que envolvía la lista se vuelve transparente: las tarjetas
+       se apoyan directo sobre el fondo, así el contraste entre ítems es claro */
+    #vista-vehiculos .veh-col-lista {
+        padding: 0; background: transparent !important; border: 0 !important;
+        box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+        border-radius: 0;
+    }
+    #vista-vehiculos .veh-col-lista .resultados-vehiculos { gap: 10px; margin-top: 12px; }
+
+    #vista-vehiculos .veh-col-lista .resultado-vehiculo {
+        padding: 14px 14px 14px 12px; border-radius: 16px;
+        background: var(--superficie-1); border: 1px solid var(--linea-fuerte);
+    }
+    html[data-theme="light"] #vista-vehiculos .veh-col-lista .resultado-vehiculo {
+        background: #FFFFFF; border-color: rgba(124, 58, 237, 0.14);
+        box-shadow: 0 6px 16px -12px rgba(88, 28, 135, 0.30);
+    }
+    html[data-theme="dark"] #vista-vehiculos .veh-col-lista .resultado-vehiculo {
+        background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.12);
+    }
+    /* Toque: se marca el borde, sin moverse */
+    #vista-vehiculos .veh-col-lista .resultado-vehiculo:hover,
+    #vista-vehiculos .veh-col-lista .resultado-vehiculo:focus-visible { border-color: #A58BFF; }
+    /* El activo conserva su resaltado violeta */
+    html[data-theme] #vista-vehiculos .veh-col-lista .resultado-vehiculo.activo {
+        border-color: rgba(165, 139, 255, 0.6); box-shadow: inset 3px 0 0 #A58BFF;
+    }
+    html[data-theme="light"] #vista-vehiculos .veh-col-lista .resultado-vehiculo.activo { background: #F5F0FF; }
+    html[data-theme="dark"] #vista-vehiculos .veh-col-lista .resultado-vehiculo.activo { background: rgba(165, 139, 255, 0.16); }
+}
+
+/* ---------- 3. Menú lateral del celular: fondo opaco y velo ---------- */
+/* Aplica a todo el rango donde la navegación es un cajón (< 960 px); en escritorio es el rail fijo */
+@media (max-width: 959px) {
+    html[data-theme] .nav-app {
+        z-index: 200;                                  /* sobre la barra (40), la barra inferior (45) y el contenido */
+        background: #FFFFFF;                           /* 100 % opaco */
+        backdrop-filter: none; -webkit-backdrop-filter: none;
+        border-right: 1px solid rgba(124, 58, 237, 0.12);
+        box-shadow: 16px 0 48px -8px rgba(30, 27, 75, 0.35);
+        padding-top: calc(var(--e-5) + env(safe-area-inset-top));
+        padding-bottom: calc(var(--e-4) + env(safe-area-inset-bottom));
+        overscroll-behavior: contain;
+    }
+    html[data-theme="dark"] .nav-app {
+        background: #141634;                           /* mismo tono opaco de las hojas inferiores del tema */
+        border-right-color: rgba(255, 255, 255, 0.10);
+        box-shadow: 16px 0 48px rgba(0, 0, 0, 0.6);
+    }
+    /* Velo oscuro y difuminado detrás del menú */
+    .nav-fondo {
+        z-index: 190;
+        background: rgba(0, 0, 0, 0.55);
+        backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+    }
+    /* Con el menú abierto, la página de atrás no se desplaza */
+    body:has(.nav-app.abierto) { overflow: hidden; }
+}
+
+/* ---------- 4. Chat de Geor IA: columna con mensajes y compositor fijo abajo ---------- */
+@media (max-width: 767px) {
+    /* Alto de la barra inferior según el tema (la oscura flota 12 px sobre el borde) */
+    #vista-chat { --alto-nav-inf: calc(64px + env(safe-area-inset-bottom)); }
+    html[data-theme="dark"] #vista-chat { --alto-nav-inf: calc(78px + env(safe-area-inset-bottom)); }
+
+    /* La tarjeta de Geor ocupa el alto visible entre la barra superior y la inferior:
+       al llegar a ella, el compositor queda justo encima de la barra de navegación */
+    #vista-chat .geor {
+        display: flex; flex-direction: column;
+        height: calc(100vh - var(--alto-barra) - var(--alto-nav-inf) - 20px);
+        height: calc(100dvh - var(--alto-barra) - var(--alto-nav-inf) - 20px);
+        min-height: 420px;
+        scroll-margin-top: calc(var(--alto-barra) + 8px);
+    }
+    #vista-chat .geor-cabecera { flex: none; }
+
+    /* Mensajes: única zona con desplazamiento; termina donde empieza el compositor */
+    #vista-chat .conversacion {
+        flex: 1 1 auto; min-height: 0;
+        overflow-y: auto; overscroll-behavior: contain; max-height: none;
+        padding: 16px 12px 16px;
+    }
+
+    /* Compositor: bloque inferior sólido, en el flujo (no flota encima de nada) */
+    html[data-theme] #vista-chat .compositor {
+        position: relative; bottom: auto; z-index: auto; flex: none;
+        display: flex; flex-direction: column;
+        margin: 0; padding: 8px 10px 10px;
+        border: 0; border-top: 1px solid rgba(124, 58, 237, 0.12); border-radius: 0;
+        background: #FFFFFF;                           /* opaco */
+        box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+    }
+    html[data-theme="dark"] #vista-chat .compositor {
+        background: #171B45;                           /* opaco, tono de la tarjeta de vidrio */
+        border-top-color: rgba(255, 255, 255, 0.10);
+    }
+    html[data-theme] #vista-chat .compositor:focus-within { box-shadow: none; }
+
+    /* Orden: contexto de placa, sugerencias y luego el campo */
+    #vista-chat .contexto-placa { order: 0; padding: 2px 4px 8px; }
+    #vista-chat .compositor-pie { order: 1; padding: 0; gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    #vista-chat .compositor-pie::-webkit-scrollbar { display: none; }
+    #vista-chat .compositor .grupo-formulario { order: 2; }
+
+    /* Sugerencias: fila compacta que solo aparece con el campo vacío */
+    #vista-chat .compositor-pie .sugerencia { display: inline-flex; align-items: center; flex: none; height: 28px; margin-bottom: 8px; }
+    #vista-chat .compositor:not(:has(textarea:placeholder-shown)) .compositor-pie .sugerencia { display: none; }
+    /* Respeta los módulos del plan (las ocultas siguen ocultas) */
+    #vista-chat .compositor-pie .sugerencia.modulo-oculto,
+    body:not(.modulos-listos) #vista-chat .compositor-pie .sugerencia[data-modulo] { display: none; }
+
+    /* Campo: una línea (42 px) que crece con el texto hasta ~5 líneas */
+    #vista-chat .compositor .grupo-formulario textarea {
+        display: block; width: 100%;
+        height: 42px; min-height: 42px; max-height: 132px;   /* sin soporte: lo ajusta chat-geor.js */
+        padding: 9px 54px 9px 16px;                    /* 9 + 22 + 9 + bordes = 42; deja lugar al botón */
+        font-size: 16px; line-height: 22px;            /* 16 px evita el zoom automático de iOS */
+        border: 1px solid rgba(124, 58, 237, 0.18); border-radius: 21px;
+        background: #F7F4FF; color: var(--tinta);
+        resize: none; overflow-y: auto;
+        transition: border-color var(--movimiento), box-shadow var(--movimiento);
+    }
+    /* Donde el navegador lo soporta, el campo crece solo con el texto */
+    @supports (field-sizing: content) {
+        #vista-chat .compositor .grupo-formulario textarea { field-sizing: content; height: auto; }
+    }
+    /* Vacío: una sola línea aunque el texto de ayuda sea largo (se corta con puntos suspensivos) */
+    #vista-chat .compositor .grupo-formulario textarea:placeholder-shown { height: 42px; overflow: hidden; }
+    #vista-chat .compositor .grupo-formulario textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    html[data-theme="dark"] #vista-chat .compositor .grupo-formulario textarea {
+        background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.14);
+    }
+    #vista-chat .compositor .grupo-formulario textarea:focus {
+        border-color: rgba(124, 58, 237, 0.5); box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.14);
+    }
+    html[data-theme="dark"] #vista-chat .compositor .grupo-formulario textarea:focus {
+        border-color: rgba(214, 245, 106, 0.55); box-shadow: 0 0 0 3px rgba(214, 245, 106, 0.12);
+    }
+
+    /* Botón de envío: círculo de 36 px dentro del campo, alineado a su borde inferior */
+    #vista-chat .compositor-pie .btn-enviar {
+        position: absolute; right: 13px; bottom: 13px;
+        width: 36px; height: 36px; min-height: 36px; padding: 0; margin: 0;
+        display: inline-grid; place-items: center; gap: 0;
+        border-radius: 50%; font-size: 0;              /* el texto "Enviar" queda para lectores de pantalla */
+    }
+    #vista-chat .compositor-pie .btn-enviar .icono { width: 18px; height: 18px; margin: 0; }
+}

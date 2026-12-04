@@ -20,7 +20,7 @@
             document.documentElement.setAttribute("data-theme", tema);
         })();
     </script>
-    <link rel="stylesheet" href="style.css?v=30">
+    <link rel="stylesheet" href="style.css?v=31">
     <!-- Librería para renderizar Markdown (negritas, listas y tablas de Geor IA) -->
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <!-- Librería para Gráficos (Dashboard) -->
@@ -135,7 +135,9 @@
         <header class="barra-app">
             <img class="logo-barra completo oscuro" src="brand/horizontal-dark.svg" alt="Oficial de Registros">
             <img class="logo-barra completo claro" src="brand/horizontal.svg" alt="Oficial de Registros">
-            <img class="logo-barra compacto" src="brand/simbolo-dark.svg" alt="Oficial de Registros">
+            <!-- Símbolo compacto (celular): trazos blancos en oscuro, trazos tinta en claro -->
+            <img class="logo-barra compacto oscuro" src="brand/simbolo-dark.svg" alt="Oficial de Registros">
+            <img class="logo-barra compacto claro" src="brand/simbolo.svg" alt="Oficial de Registros">
 
             <form class="buscador-placa" role="search" onsubmit="buscarDesdeBarra(event)">
                 <svg class="icono" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>

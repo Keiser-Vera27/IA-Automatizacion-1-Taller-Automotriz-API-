@@ -225,7 +225,29 @@ export function recordarMensajeUsuario(texto) {
 
 // Eventos de este archivo: se registran cuando main.js llama a iniciar(),
 // en el mismo orden que antes.
+// Altura del campo de Geor en el celular: crece con el texto (CSS "field-sizing")
+// y, donde el navegador no lo soporta, se ajusta aquí. Solo cambia el alto visual.
+function iniciarAlturaCompositor() {
+    if (window.CSS && CSS.supports && CSS.supports('field-sizing', 'content')) return;
+    const campo = document.getElementById('texto_reporte');
+    if (!campo) return;
+    const movil = window.matchMedia('(max-width: 767px)');
+    const ajustar = () => {
+        if (!movil.matches) { campo.style.height = ''; return; }
+        campo.style.height = 'auto';                        // se encoge antes de medir
+        campo.style.height = Math.min(campo.scrollHeight + 2, 132) + 'px';
+    };
+    campo.addEventListener('input', ajustar);
+    campo.addEventListener('focus', ajustar);
+    movil.addEventListener?.('change', ajustar);
+    // Al enviar, el texto se borra por código (sin evento "input"): cada mensaje nuevo
+    // en la conversación es la señal para volver al alto de una línea
+    const conv = conversacionGeor();
+    if (conv) new MutationObserver(() => requestAnimationFrame(ajustar)).observe(conv, { childList: true });
+}
+
 export function iniciar() {
+    iniciarAlturaCompositor();
     // Tecla "/" para ir al buscador de placa
     document.addEventListener('keydown', e => {
         const enCampo = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
