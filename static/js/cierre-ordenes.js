@@ -278,6 +278,12 @@ export async function manejarRespuestaRegistro(res, data, desdeModal, decisionCi
         return;
     }
 
+    // Ajuste de inventario: se muestra "antes -> después" y se pide confirmar; no se guardó nada
+    if (data.status === "confirmar_ajuste") {
+        mostrarConfirmacionAjuste(data);
+        return;
+    }
+
     // Mismo mensaje por 2.ª vez: no se guardó nada; se pregunta antes de reenviar
     if (data.status === "confirmar_repetido") {
         mostrarConfirmacionRepetido(ultimoTextoEnviado, data.mensaje_bd);
@@ -331,6 +337,8 @@ export async function manejarRespuestaRegistro(res, data, desdeModal, decisionCi
         } else if (data.garantia) {
             mostrarModal({ tipo: data.garantia.vigente ? 'warning' : 'info', titulo: 'Orden registrada',
                            mensaje: avisoGarantiaHTML(data.garantia) + avisoPendientesCierreHTML(data.pendientes_cierre) });
+        } else if (desdeModal && data.tipo_ajuste) {
+            mostrarModal({ tipo: 'success', titulo: 'Ajuste aplicado', mensaje: escaparHTML(data.mensaje_bd || 'El inventario se está actualizando.') });
         } else if (desdeModal) {
             mostrarModal({ tipo: 'success', titulo: 'Orden registrada',
                            mensaje: 'La orden se está guardando.' + avisoPendientesCierreHTML(data.pendientes_cierre) });
@@ -373,6 +381,54 @@ function mostrarConfirmacionRepetido(texto, mensaje) {
     const btnSi = document.getElementById('modal-btn-ok');
     btnSi.textContent = 'Sí, enviar de nuevo';
     btnSi.onclick = () => { cerrarModal(); enviarAlServidor(texto, { confirmarRepetido: true }); };
+}
+
+// "¿Aplicar estos cambios al inventario?" con la lista antes -> después
+function mostrarConfirmacionAjuste(data) {
+    const r = data.repuesto || {};
+    const filas = (data.cambios || []).map(c => `
+        <tr><th scope="row">${escaparHTML(c.campo)}</th>
+            <td class="antes">${escaparHTML(c.antes)}</td>
+            <td aria-hidden="true">→</td>
+            <td class="despues"><b>${escaparHTML(c.despues)}</b></td></tr>`).join('');
+    const mensaje = `
+        <p class="ajuste-repuesto"><b>${escaparHTML(r.nombre || '')}</b>
+           <span class="ajuste-codigo">${escaparHTML(r.codigo || '')}</span>
+           ${r.aplicacion && r.aplicacion !== 'General' ? `· ${escaparHTML(r.aplicacion)}` : ''}</p>
+        <table class="tabla-ajuste"><tbody>${filas}</tbody></table>
+        <p class="ajuste-nota">Solo se guarda si confirmas.</p>`;
+    mostrarModal({ tipo: 'warning', titulo: '¿Aplicar estos cambios al inventario?', mensaje });
+    const btnNo = document.getElementById('modal-btn-cancelar');
+    btnNo.hidden = false;
+    btnNo.textContent = 'No, cancelar';
+    btnNo.onclick = () => {
+        cerrarModal();
+        const inputTexto = document.getElementById('texto_reporte');
+        if (inputTexto) inputTexto.value = '';
+        mostrarNotificacion('Ajuste cancelado: el inventario no cambió.', 'info');
+    };
+    const btnSi = document.getElementById('modal-btn-ok');
+    btnSi.textContent = 'Sí, aplicar cambios';
+    btnSi.onclick = async () => {
+        btnSi.disabled = true;
+        btnNo.disabled = true;
+        try {
+            const res = await fetch('/procesar-mensaje', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem("taller_token")}` },
+                body: JSON.stringify({ texto: '', borrador: data.borrador })
+            });
+            const respuesta = await res.json().catch(() => ({}));
+            btnSi.disabled = false;
+            btnNo.disabled = false;
+            cerrarModal();
+            await manejarRespuestaRegistro(res, respuesta, true);
+        } catch (e) {
+            btnSi.disabled = false;
+            btnNo.disabled = false;
+            mostrarNotificacion("No pude conectarme con el servidor. El ajuste no se aplicó.", "error");
+        }
+    };
 }
 
 // POST a /procesar-mensaje con el candado de envío

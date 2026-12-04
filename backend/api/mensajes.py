@@ -16,6 +16,7 @@ from backend.ia.proveedores import generar_json_con_respaldo
 from backend.modelos.ordenes import ClasificacionMensaje, RouterIntencion, SolicitudUnificada
 from backend.repositorios import reparaciones as repo_reparaciones
 from backend.servicios.acceso import obtener_cliente_seguro
+from backend.servicios import ajustes_inventario
 from backend.servicios.caja import (
     es_pedido_ordenes_dia,
     interpretar_fecha_consulta,
@@ -194,13 +195,27 @@ async def _registro(solicitud: SolicitudUnificada, texto_usuario: str, cliente_s
         resultado = await _extraer_registro(texto_usuario, taller_id, mapa_tecnicos)
 
     # Plan sin inventario: se avisa en lugar de guardar un movimiento de repuestos
-    if resultado and resultado.get("tipo") in ("inventario", "devolucion") and not modulo_activo(taller_id, "inventario"):
+    if resultado and resultado.get("tipo") in ("inventario", "devolucion", "ajuste") and not modulo_activo(taller_id, "inventario"):
         return {
             "status": "modulo_no_disponible",
             "modulo": "inventario",
             "mensaje_bd": (f"El \"{MODULOS['inventario']['nombre']}\" no está incluido en el plan de tu taller, "
                            "así que este movimiento de repuestos no se guardó. Si lo necesitas, comunícate con Keiser."),
         }
+
+    # Ajuste de un repuesto existente: SIEMPRE se confirma antes de guardar
+    if resultado and resultado.get("tipo") == "ajuste" and resultado.get("ajuste"):
+        if not solicitud.borrador:
+            # Paso 1: mostrar "antes -> después" y pedir confirmación; no se guarda nada
+            previa = ajustes_inventario.vista_previa(taller_id, resultado["ajuste"])
+            return {
+                "status": "confirmar_ajuste",
+                "borrador": firmar_borrador(taller_id, texto_usuario, resultado),
+                **previa,
+                "mensaje_bd": "Revisa los cambios antes de aplicarlos.",
+            }
+        # Paso 2: el borrador firmado volvió desde "Sí, aplicar cambios"
+        resultado["ajuste"]["confirmado"] = True
 
     revision = {"garantia": None, "pendientes_cierre": [], "cierre_descartado": False}
     if resultado and resultado.get("tipo") == "reparacion" and resultado.get("reparacion"):
@@ -215,11 +230,14 @@ async def _registro(solicitud: SolicitudUnificada, texto_usuario: str, cliente_s
         "status": "éxito",
         "tipo_detectado": "registro",
         "validado": resultado is not None,
+        "tipo_ajuste": bool(resultado and resultado.get("tipo") == "ajuste"),
         "garantia": revision["garantia"],
         "pendientes_cierre": revision["pendientes_cierre"],
         # La IA creyó que era un cierre pero el mensaje no dice que se terminó/cobró
         "cierre_descartado": revision["cierre_descartado"],
-        "mensaje_bd": "¡Recibido en la nube! Procesando registro en segundo plano."
+        "mensaje_bd": ("Ajuste confirmado. Aplicando los cambios al inventario."
+                       if resultado is not None and resultado.get("tipo") == "ajuste" else
+                       "¡Recibido en la nube! Procesando registro en segundo plano.")
                       if resultado is not None else
                       "Recibido. La IA no está disponible en este momento: el registro se procesará automáticamente cuando vuelva.",
         "registrado_a_las": tiempo_actual
@@ -231,7 +249,11 @@ async def _extraer_registro(texto_usuario: str, taller_id, mapa_tecnicos: dict) 
     try:
         prompt = construir_prompt_extraccion(taller_id, texto_usuario, list(mapa_tecnicos.values()))
         bruto, _ = await asyncio.to_thread(generar_json_con_respaldo, prompt)
-        return ClasificacionMensaje.model_validate(bruto).model_dump()
+        resultado = ClasificacionMensaje.model_validate(bruto).model_dump()
+        # La confirmación de un ajuste la da el usuario en la app, nunca la IA
+        if resultado.get("ajuste"):
+            resultado["ajuste"]["confirmado"] = False
+        return resultado
     except Exception as e:
         # IA no disponible: no se bloquea el trabajo del taller. El mensaje se
         # encola igual y el trabajador lo procesará cuando la IA responda.

@@ -21,7 +21,7 @@ def construir_prompt_extraccion(taller_id, texto: str, nombres_tecnicos: list[st
     # PROMPT CON EXTRACCIÓN MEJORADA DE CÉDULA Y BANCO
     prompt = f"""
     Eres un asistente contable inteligente de un taller mecánico.
-    Analiza el siguiente mensaje y clasifícalo ESTRICTAMENTE en una de estas 4 categorías: 'reparacion', 'gasto', 'inventario' o 'devolucion'.
+    Analiza el siguiente mensaje y clasifícalo ESTRICTAMENTE en una de estas 5 categorías: 'reparacion', 'gasto', 'inventario', 'devolucion' o 'ajuste'.
 
     REGLA DE VENTAS DIRECTAS AL MOSTRADOR:
     Si el mensaje describe la venta de un repuesto a un cliente que no ingresó su vehículo (ej. "se le vendió...", "compró...", "llevó un repuesto"), OBLIGATORIAMENTE es una 'reparacion' con etapa "cierre".
@@ -46,6 +46,20 @@ def construir_prompt_extraccion(taller_id, texto: str, nombres_tecnicos: list[st
       marca del vehículo: "para chev spark" -> "Chevrolet Spark"; "sail 1.4 2013" ->
       "Chevrolet Sail 1.4 2013"; "aveo y spark" -> "Chevrolet Aveo, Chevrolet Spark".
       Usa "General" SOLO si el mensaje no dice para qué vehículo es.
+
+    REGLA DE AJUSTES DE INVENTARIO (tipo 'ajuste'):
+    Si el mensaje pide CORREGIR o MODIFICAR un repuesto que YA está en el catálogo de arriba
+    (ej. "deja el cac003 en 3 unidades", "quita 2 bujías NGK del stock", "el stock real del
+    filtro FA12 es 5", "cambia el precio de venta del cac003 a 160", "corrige el nombre del
+    VSS005 a sensor de velocidad"), es 'ajuste'. NO es 'inventario' (eso es cuando LLEGAN
+    repuestos nuevos), ni 'devolucion' (un cliente devuelve), ni 'reparacion' (se usó en un carro).
+    - 'codigo': el código EXACTO del catálogo. Si el mensaje nombra el repuesto sin código,
+      búscalo en el catálogo; si hay duda o no está, deja 'codigo' vacío.
+    - Stock: "deja en N" / "el stock real es N" -> cantidad_operacion "fijar", cantidad N.
+      "quita/resta/saca N" -> "restar". "agrega/suma N" (corrección, no compra) -> "sumar".
+      Si no se habla de cantidad, cantidad_operacion y cantidad en null.
+    - Nombre, marca, aplicación, proveedor, costo o precio de venta: SOLO los que el mensaje
+      pide cambiar; los demás en null.
 
     REGLA DE REPUESTOS USADOS:
     Si el mensaje menciona que se usó, cambió o vendió un repuesto (por nombre o por código), 
@@ -82,7 +96,7 @@ def construir_prompt_extraccion(taller_id, texto: str, nombres_tecnicos: list[st
 
     Responde en JSON con esta estructura EXACTA:
     {{
-      "tipo": "reparacion" | "gasto" | "inventario" | "devolucion",
+      "tipo": "reparacion" | "gasto" | "inventario" | "devolucion" | "ajuste",
       "reparacion": {{
           "vehiculo": "EXTRAE SOLO LA PLACA AQUÍ (sin guiones, ej. ABB3322). Si es venta directa, usa 'S/C'",
           "modelo": "Marca y modelo (ej. Chevrolet Sail)",
@@ -122,6 +136,10 @@ def construir_prompt_extraccion(taller_id, texto: str, nombres_tecnicos: list[st
       }} | null,
       "devolucion": {{
           "codigo": "", "cantidad": 0, "motivo": ""
+      }} | null,
+      "ajuste": {{
+          "codigo": "", "cantidad_operacion": "fijar" | "restar" | "sumar" | null, "cantidad": null,
+          "nombre": null, "marca": null, "aplicacion": null, "proveedor": null, "costo": null, "precio_venta": null
       }} | null
     }}
 
@@ -147,6 +165,8 @@ def construir_prompt_enrutador(texto_usuario: str, hoy_ec: date) -> str:
     1. REGISTRO (Por defecto para ingresos): El usuario proporciona información que debe guardarse.
        - IMPORTANTE: La sola presencia de un vehículo, cliente, placa o diagnóstico implica un REGISTRO de entrada.
        - NUNCA clasifiques como 'generar_orden' o 'consulta' a menos que el usuario pida explícitamente buscar, imprimir o descargar.
+       - Pedir que se CORRIJA o MODIFIQUE el inventario (stock, precio, nombre de un repuesto) también
+         es REGISTRO, aunque empiece con "cambia", "deja" o "corrige".
     2. CONSULTA: El usuario pregunta por datos históricos o estadísticas (ej. ¿cuándo vino?, ¿cuánto gastó?).
     3. GENERAR_ORDEN: El usuario pide EXPLÍCITAMENTE imprimir, descargar, generar factura u orden de un vehículo que YA existe.
     4. ORDENES_DIA: El usuario pide VER o DESCARGAR las órdenes cerradas/entregadas de un DÍA concreto,
@@ -155,6 +175,9 @@ def construir_prompt_enrutador(texto_usuario: str, hoy_ec: date) -> str:
     EJEMPLOS DE CLASIFICACIÓN:
     - "Ingresa el Spark GSC8797 por falla de freno" -> {{"accion": "registro", "placa": "", "fecha": ""}}
     - "Chevrolet Spark blanco Placa GSC8797, Jeferson Laje quiere escaneo" -> {{"accion": "registro", "placa": "", "fecha": ""}}
+    - "Deja el cac003 en 3 unidades" -> {{"accion": "registro", "placa": "", "fecha": ""}}
+    - "Cambia el precio de venta del cac003 a 160" -> {{"accion": "registro", "placa": "", "fecha": ""}}
+    - "¿Cuántos cac003 quedan?" -> {{"accion": "consulta", "placa": "", "fecha": ""}}
     - "¿Cuándo vino el carro placa GSC8797?" -> {{"accion": "consulta", "placa": "", "fecha": ""}}
     - "Genera la orden de trabajo para GSC8797" -> {{"accion": "generar_orden", "placa": "GSC8797", "fecha": ""}}
     - "Imprime la ficha del cliente" -> {{"accion": "generar_orden", "placa": "", "fecha": ""}}
@@ -189,7 +212,7 @@ def _inventario_para_la_ia(taller_id) -> str:
     """
     try:
         if not modulo_activo(taller_id, "inventario"):
-            return ("Este taller NO lleva inventario: nunca uses los tipos 'inventario' ni 'devolucion' "
+            return ("Este taller NO lleva inventario: nunca uses los tipos 'inventario', 'devolucion' ni 'ajuste' "
                     "y deja repuestos_usados vacío.")
         inventario = repo_inventario.codigos_y_nombres(taller_id, 500)
         if not inventario:

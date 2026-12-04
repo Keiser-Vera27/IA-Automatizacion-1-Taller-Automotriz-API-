@@ -146,14 +146,33 @@ class DevolucionInventario(BaseModel):
     motivo: str = Field(default="Devolución de cliente", description="Motivo de la devolución")
 
 
+class AjusteInventario(BaseModel):
+    """Corrección de un repuesto que YA existe (stock, precios, nombre...).
+    Nunca se aplica sin que el usuario confirme los cambios en la app."""
+    codigo: str = Field(default="", description="Código EXACTO del repuesto en el catálogo de inventario")
+    cantidad_operacion: Literal["fijar", "restar", "sumar"] | None = Field(
+        default=None, description="'fijar' = dejar el stock en 'cantidad'; 'restar'/'sumar' = quitar o agregar 'cantidad' unidades")
+    cantidad: int | None = Field(default=None, description="Unidades para la operación de cantidad")
+    nombre: str | None = Field(default=None, description="Nombre nuevo, solo si se pide cambiarlo")
+    marca: str | None = Field(default=None, description="Marca nueva del repuesto, solo si se pide cambiarla")
+    aplicacion: str | None = Field(default=None, description="Vehículos compatibles nuevos, solo si se pide cambiarlos")
+    proveedor: str | None = Field(default=None, description="Proveedor nuevo, solo si se pide cambiarlo")
+    costo: float | None = Field(default=None, description="Costo nuevo, solo si se pide cambiarlo")
+    precio_venta: float | None = Field(default=None, description="Precio de venta nuevo, solo si se pide cambiarlo")
+    # Lo pone SOLO el servidor cuando el usuario confirmó en la ventana. Lo que
+    # diga la IA en este campo se ignora (ver api/mensajes.py).
+    confirmado: bool = False
+
+
 class ClasificacionMensaje(BaseModel):
-    tipo: Literal["reparacion", "gasto", "inventario", "devolucion"] = Field(
+    tipo: Literal["reparacion", "gasto", "inventario", "devolucion", "ajuste"] = Field(
         description="Clasifica estrictamente la acción. Las ventas de repuestos sin servicio mecánico son obligatoriamente 'reparacion'."
     )
     reparacion: TrabajoTaller | None = Field(default=None)
     gasto: GastoTaller | None = Field(default=None)
     inventario: RepuestoInventario | None = Field(default=None)
     devolucion: DevolucionInventario | None = Field(default=None)
+    ajuste: AjusteInventario | None = Field(default=None)
 
 class SolicitudUnificada(BaseModel):
     texto: str = ""

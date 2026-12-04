@@ -23,7 +23,7 @@ const PATRON_PLACA = /\b([A-Z]{3})-?(\d{3,4})\b/gi;
 // "código cac003", "cod. ABC123", "ref ABC-123": eso es el código de un repuesto, no una placa
 const ANTES_DE_UN_CODIGO = /\b(c[oó]d(igo)?|ref(erencia)?|sku|serie|n[uú]mero de parte|parte)\s*[:#.\-]?\s*$/i;
 // Mensajes de inventario: ahí una "placa" casi siempre es un código de repuesto
-const ES_DE_INVENTARIO = /\b(inventario|stock|bodega|existencias?)\b/i;
+const ES_DE_INVENTARIO = /\b(inventario|stock|bodega|existencias?|unidades|precio de venta|costo)\b/i;
 
 // Placa mencionada en el mensaje del usuario, para el botón "Ver en el taller".
 // Descarta lo que tiene forma de placa pero es un código de repuesto: lo que va

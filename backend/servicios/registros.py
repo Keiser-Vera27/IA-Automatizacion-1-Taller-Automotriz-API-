@@ -18,6 +18,7 @@ from backend.repositorios import (
     inventario as repo_inventario,
     reparaciones as repo_reparaciones,
 )
+from backend.servicios import ajustes_inventario
 from backend.servicios.cola import ESTADO_COLA_INCOMPLETO
 from backend.servicios.garantias import calcular_garantia
 from backend.servicios.materiales import (
@@ -73,8 +74,8 @@ class OrdenAplicada:
 def aplicar_registro(resultado: dict, ctx: ContextoMensaje) -> Desenlace:
     tipo = resultado.get("tipo")
 
-    # Plan sin inventario: un ingreso/devolución de repuestos no se aplica
-    if tipo in ("inventario", "devolucion") and not modulo_activo(ctx.taller_id, "inventario"):
+    # Plan sin inventario: un ingreso/devolución/ajuste de repuestos no se aplica
+    if tipo in ("inventario", "devolucion", "ajuste") and not modulo_activo(ctx.taller_id, "inventario"):
         return Desenlace("Omitido (módulo no incluido)",
                          "El plan del taller no incluye Inventario de repuestos.", pausa=False)
 
@@ -86,7 +87,19 @@ def aplicar_registro(resultado: dict, ctx: ContextoMensaje) -> Desenlace:
         return aplicar_ingreso_inventario(resultado["inventario"], ctx)
     if tipo == "devolucion" and resultado.get("devolucion"):
         return aplicar_devolucion(resultado["devolucion"], ctx)
+    if tipo == "ajuste" and resultado.get("ajuste"):
+        return aplicar_ajuste(resultado["ajuste"], ctx)
     return Desenlace("Error (No clasificable)", pausa=False)
+
+
+def aplicar_ajuste(d: dict, ctx: ContextoMensaje) -> Desenlace:
+    """Corrección de un repuesto existente. Doble candado: debe venir validado desde
+    la app (no extraído aquí por el trabajador) y con la confirmación del usuario."""
+    if not (ctx.venia_validado and d.get("confirmado")):
+        return Desenlace("Omitido (ajuste sin confirmar)",
+                         "Los ajustes de inventario solo se aplican después de confirmarlos en la app.", pausa=False)
+    aplicado, nota = ajustes_inventario.aplicar(ctx.taller_id, d, ctx.tiempo_actual)
+    return Desenlace("Procesado" if aplicado else "Error (ajuste no aplicado)", nota, pausa=False)
 
 
 # ==============================================================================

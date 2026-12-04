@@ -46,6 +46,15 @@ def buscar_por_codigo(taller_id, codigo: str, columnas: str = "id") -> dict | No
             .eq("codigo", codigo).limit(1).execute().data or [None])[0]
 
 
+def buscar_por_codigo_sin_mayusculas(taller_id, codigo: str, columnas: str) -> dict | None:
+    """Repuesto con ese código sin distinguir mayúsculas ("CAC003" = "cac003")."""
+    exacto = str(codigo or "").strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    if not exacto:
+        return None
+    return (supabase.table("inventario").select(columnas).eq("taller_id", taller_id)
+            .ilike("codigo", exacto).limit(1).execute().data or [None])[0]
+
+
 def existencias_por_codigo(taller_id, codigo: str) -> list[dict]:
     """id y cantidad de los repuestos con ese código (puede haber varios)."""
     return supabase.table("inventario").select("id, cantidad, aplicacion").eq("codigo", codigo).eq("taller_id", taller_id).execute().data

@@ -3944,3 +3944,18 @@ html[data-theme="dark"] .campo-faltante .sin-cedula input.check-sin-cedula { acc
 @media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
     #panel-vehiculos-pendientes-container.carril-taller { scroll-behavior: smooth; }
 }
+
+/* ==========================================================================
+   VENTANA "¿Aplicar estos cambios al inventario?" (ajuste desde el chat)
+   ========================================================================== */
+#modal-aviso .ajuste-repuesto { margin: 0 0 10px; }
+#modal-aviso .ajuste-codigo {
+    display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 999px;
+    font-size: 0.8125rem; font-weight: 700; background: rgba(124, 58, 237, 0.14);
+}
+#modal-aviso .tabla-ajuste { width: 100%; border-collapse: collapse; margin: 0 0 10px; text-align: left; font-size: 0.9375rem; }
+#modal-aviso .tabla-ajuste th, #modal-aviso .tabla-ajuste td { padding: 8px 6px; border-top: 1px solid rgba(124, 58, 237, 0.14); }
+html[data-theme="dark"] #modal-aviso .tabla-ajuste th, html[data-theme="dark"] #modal-aviso .tabla-ajuste td { border-top-color: rgba(255, 255, 255, 0.1); }
+#modal-aviso .tabla-ajuste th { font-weight: 600; }
+#modal-aviso .tabla-ajuste .antes { opacity: 0.7; text-decoration: line-through; }
+#modal-aviso .ajuste-nota { margin: 0; font-size: 0.8125rem; opacity: 0.8; }
