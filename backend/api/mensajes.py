@@ -24,6 +24,7 @@ from backend.servicios.caja import (
 from backend.servicios.cola import encolar_registro, firmar_borrador, leer_borrador_confirmado
 from backend.servicios.modulos import modulo_activo, MODULOS
 from backend.servicios.ordenes import validar_orden_trabajo
+from backend.servicios.repeticiones import BLOQUEAR, CONFIRMAR, revisar_envio
 from backend.servicios.tecnicos import obtener_tecnicos_registrados
 from backend.trabajadores.cola import trabajador_silencioso
 
@@ -41,6 +42,23 @@ async def procesar_mensaje_unificado(solicitud: SolicitudUnificada, background_t
     cliente_seguro, taller_id = obtener_cliente_seguro(request)
     texto_usuario = solicitud.texto
     tiempo_actual = ahora_utc_str()
+
+    # Mismo texto repetido: la 2.ª vez se pregunta, la 3.ª se bloquea. Va antes de
+    # cualquier 'await' (y de gastar la IA). Las confirmaciones del modal reenvían
+    # el mismo texto a propósito, por eso no cuentan.
+    if not solicitud.borrador:
+        decision, minutos = revisar_envio(taller_id, texto_usuario, solicitud.confirmar_repetido)
+        if decision == CONFIRMAR:
+            return {
+                "status": "confirmar_repetido",
+                "mensaje_bd": ("Acabas de enviar exactamente este mismo mensaje. Si es un registro "
+                               "(un ingreso de repuestos, un gasto, una orden), enviarlo otra vez lo "
+                               "guarda dos veces. ¿Seguro que quieres enviarlo de nuevo?"),
+            }
+        if decision == BLOQUEAR:
+            raise HTTPException(status_code=429, detail=(
+                "Ya enviaste este mismo mensaje dos veces en los últimos 10 minutos, así que no se "
+                f"enviará otra vez. Si de verdad necesitas repetirlo, espera unos {minutos} min."))
 
     # Fecha de hoy en Ecuador: la IA la necesita para resolver "ayer", "el viernes", etc.
     hoy_ec = datetime.now(ZONA_ECUADOR).date()

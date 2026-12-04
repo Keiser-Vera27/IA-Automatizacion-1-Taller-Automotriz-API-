@@ -259,6 +259,14 @@ export function abrirReabrirOrden(boton) {
 export async function manejarRespuestaRegistro(res, data, desdeModal, decisionCierre = null) {
     const inputTexto = document.getElementById('texto_reporte');
 
+    // Mismo mensaje enviado por 3.ª vez en 10 minutos: bloqueado (anti-spam)
+    if (res.status === 429) {
+        if (inputTexto) inputTexto.value = "";
+        mostrarModal({ tipo: 'warning', titulo: 'Mensaje repetido bloqueado',
+                       mensaje: escaparHTML(data.detail || "Este mensaje ya se envió varias veces seguidas.") });
+        return;
+    }
+
     if (!res.ok) {
         const mensajeError = data.detail || "Error al procesar la solicitud en el servidor.";
         if (desdeModal) {
@@ -267,6 +275,12 @@ export async function manejarRespuestaRegistro(res, data, desdeModal, decisionCi
             inputTexto.value = "";
             mostrarNotificacion(mensajeError, "warning");
         }
+        return;
+    }
+
+    // Mismo mensaje por 2.ª vez: no se guardó nada; se pregunta antes de reenviar
+    if (data.status === "confirmar_repetido") {
+        mostrarConfirmacionRepetido(ultimoTextoEnviado, data.mensaje_bd);
         return;
     }
 
@@ -338,10 +352,66 @@ export async function manejarRespuestaRegistro(res, data, desdeModal, decisionCi
 }
 
 // Función unificada: Envía reportes o consultas analíticas
+// Texto del último envío (para reenviarlo si el usuario confirma que lo repite a propósito)
+let ultimoTextoEnviado = '';
+// Candado: mientras un envío está en curso, otro toque en "Enviar" no hace nada.
+// Evita el doble toque que antes registraba dos veces el mismo ingreso.
+let envioEnCurso = false;
+
+// "¿Enviar otra vez el mismo mensaje?" (2.ª vez dentro de 10 minutos)
+function mostrarConfirmacionRepetido(texto, mensaje) {
+    mostrarModal({ tipo: 'warning', titulo: '¿Enviar otra vez el mismo mensaje?', mensaje: escaparHTML(mensaje || '') });
+    const btnNo = document.getElementById('modal-btn-cancelar');
+    btnNo.hidden = false;
+    btnNo.textContent = 'No, cancelar';
+    btnNo.onclick = () => {
+        cerrarModal();
+        const inputTexto = document.getElementById('texto_reporte');
+        if (inputTexto) inputTexto.value = '';
+        mostrarNotificacion('No se envió: el mensaje repetido se descartó.', 'info');
+    };
+    const btnSi = document.getElementById('modal-btn-ok');
+    btnSi.textContent = 'Sí, enviar de nuevo';
+    btnSi.onclick = () => { cerrarModal(); enviarAlServidor(texto, { confirmarRepetido: true }); };
+}
+
+// POST a /procesar-mensaje con el candado de envío
+async function enviarAlServidor(texto, { confirmarRepetido = false } = {}) {
+    const token = localStorage.getItem("taller_token");
+    if (envioEnCurso) return;
+    envioEnCurso = true;
+    const boton = document.querySelector('.btn-enviar');
+    if (boton) boton.disabled = true;
+    ultimoTextoEnviado = texto;
+    try {
+        mostrarNotificacion("Analizando mensaje con inteligencia artificial...", "info");
+        const res = await fetch('/procesar-mensaje', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ texto, confirmar_repetido: confirmarRepetido })
+        });
+        const data = await res.json().catch(() => ({}));
+        estadoConexionGeor(true);
+        await manejarRespuestaRegistro(res, data, false);
+    } catch (e) {
+        console.error("Error:", e);
+        estadoConexionGeor(false);
+        mostrarNotificacion("<b>No pude conectarme con el servidor.</b><br>Tu mensaje sigue en el campo de texto. Revisa el internet y vuelve a enviarlo.", "error");
+    } finally {
+        envioEnCurso = false;
+        if (boton) boton.disabled = false;
+    }
+}
+
 export async function enviarReporte() {
     const inputTexto = document.getElementById('texto_reporte');
     const texto = inputTexto.value;
     const token = localStorage.getItem("taller_token");
+
+    if (envioEnCurso) return;        // doble toque: el primer envío sigue en curso
 
     if (texto.trim() === "") {
         mostrarNotificacion("Por favor, escriba un reporte o una pregunta antes de enviar.", "warning");
@@ -359,27 +429,7 @@ export async function enviarReporte() {
     recordarMensajeUsuario(texto);
     quitarContextoPlaca();
 
-    try {
-        mostrarNotificacion("Analizando mensaje con inteligencia artificial...", "info");
-
-        const res = await fetch('/procesar-mensaje', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${token}`
-            },
-            body: JSON.stringify({ texto: texto })
-        });
-
-        const data = await res.json().catch(() => ({}));
-        estadoConexionGeor(true);
-        await manejarRespuestaRegistro(res, data, false);
-
-    } catch (e) {
-        console.error("Error:", e);
-        estadoConexionGeor(false);
-        mostrarNotificacion("<b>No pude conectarme con el servidor.</b><br>Tu mensaje sigue en el campo de texto. Revisa el internet y vuelve a enviarlo.", "error");
-    }
+    await enviarAlServidor(texto);
 }
 
 // Descarga de inventario

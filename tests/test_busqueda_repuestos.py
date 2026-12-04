@@ -58,3 +58,24 @@ def test_aplicacion_ya_cargada_no_se_pisa(monkeypatch):
     monkeypatch.setattr(repo_inventario, "actualizar", lambda i, c: cambios.update(c))
     registros.aplicar_ingreso_inventario({"codigo": "cac003", "cantidad": 1, "aplicacion": "General"}, _Ctx())
     assert "aplicacion" not in cambios
+
+
+def test_ingreso_sin_precios_no_borra_los_precios_existentes(monkeypatch):
+    """'Llegaron 2 cac003 más' sin precios: antes dejaba costo y precio de venta en 0."""
+    cambios = {}
+    monkeypatch.setattr(repo_inventario, "existencias_por_codigo",
+                        lambda t, c: [{"id": 97, "cantidad": 3, "aplicacion": "Chevrolet Spark"}])
+    monkeypatch.setattr(repo_inventario, "actualizar", lambda i, c: cambios.update(c))
+    registros.aplicar_ingreso_inventario({"codigo": "cac003", "cantidad": 2, "costo": 0.0,
+                                          "precio_venta": 0.0, "proveedor": "General"}, _Ctx())
+    assert cambios["cantidad"] == 5
+    assert "costo" not in cambios and "precio_venta" not in cambios and "proveedor" not in cambios
+
+
+def test_ingreso_con_cantidad_negativa_no_resta_stock(monkeypatch):
+    cambios = {}
+    monkeypatch.setattr(repo_inventario, "existencias_por_codigo",
+                        lambda t, c: [{"id": 97, "cantidad": 3, "aplicacion": "Chevrolet Spark"}])
+    monkeypatch.setattr(repo_inventario, "actualizar", lambda i, c: cambios.update(c))
+    registros.aplicar_ingreso_inventario({"codigo": "cac003", "cantidad": -3}, _Ctx())
+    assert cambios["cantidad"] == 3

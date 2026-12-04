@@ -326,20 +326,40 @@ def aplicar_gasto(d: dict, ctx: ContextoMensaje) -> Desenlace:
     return Desenlace()
 
 
+def _numero(valor) -> float:
+    try:
+        return float(valor)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _entero(valor) -> int:
+    try:
+        return int(float(valor))
+    except (TypeError, ValueError):
+        return 0
+
+
 def aplicar_ingreso_inventario(d: dict, ctx: ContextoMensaje) -> Desenlace:
     """Suma al stock si el código ya existe; si no, crea el repuesto."""
     inv_res = repo_inventario.existencias_por_codigo(ctx.taller_id, d.get("codigo", "S/C"))
 
+    # Un ingreso nunca resta: si la IA entregó una cantidad negativa, no se toca el stock
+    cantidad = max(0, _entero(d.get("cantidad")))
+
     if inv_res:
         rep_existente = inv_res[0]
-        nueva_cantidad = rep_existente["cantidad"] + d.get("cantidad", 0)
-        cambios = {
-            "cantidad": nueva_cantidad,
-            "costo": d.get("costo", 0.0),
-            "precio_venta": d.get("precio_venta", 0.0),
-            "proveedor": d.get("proveedor", "General"),
-            "fecha_actualizacion": ctx.tiempo_actual
-        }
+        nueva_cantidad = rep_existente["cantidad"] + cantidad
+        cambios = {"cantidad": nueva_cantidad, "fecha_actualizacion": ctx.tiempo_actual}
+        # Precios y proveedor solo se actualizan si el mensaje los trae. Antes, "llegaron
+        # 2 cac003 más" (sin precios) dejaba el costo y el precio de venta en 0.
+        if _numero(d.get("costo")) > 0:
+            cambios["costo"] = _numero(d.get("costo"))
+        if _numero(d.get("precio_venta")) > 0:
+            cambios["precio_venta"] = _numero(d.get("precio_venta"))
+        proveedor = str(d.get("proveedor") or "").strip()
+        if proveedor and proveedor.lower() != "general":
+            cambios["proveedor"] = proveedor
         # Si el repuesto estaba sin aplicación ("General") y ahora el mensaje dice para
         # qué vehículo es, se completa; una aplicación ya cargada no se pisa.
         nueva_aplicacion = str(d.get("aplicacion") or "").strip()
@@ -355,7 +375,7 @@ def aplicar_ingreso_inventario(d: dict, ctx: ContextoMensaje) -> Desenlace:
                 "marca": d.get("marca", ""),
                 "proveedor": d.get("proveedor", "General"),
                 "aplicacion": str(d.get("aplicacion") or "").strip() or "General",
-                "cantidad": d.get("cantidad", 0),
+                "cantidad": cantidad,
                 "costo": d.get("costo", 0.0),
                 "precio_venta": d.get("precio_venta", 0.0),
                 "fecha_actualizacion": ctx.tiempo_actual,

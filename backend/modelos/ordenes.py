@@ -165,6 +165,8 @@ class SolicitudUnificada(BaseModel):
     # Precios corregidos en la ventana de cierre:
     # {"repuestos": {codigo: precio_unitario}, "trabajos": {descripcion: precio}}
     precios: dict[str, dict[str, float]] | None = None
+    # El usuario confirmó que quiere enviar otra vez el mismo mensaje (ver servicios/repeticiones.py)
+    confirmar_repetido: bool = False
 
 
 class RouterIntencion(BaseModel):
