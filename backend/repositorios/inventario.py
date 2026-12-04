@@ -48,7 +48,7 @@ def buscar_por_codigo(taller_id, codigo: str, columnas: str = "id") -> dict | No
 
 def existencias_por_codigo(taller_id, codigo: str) -> list[dict]:
     """id y cantidad de los repuestos con ese código (puede haber varios)."""
-    return supabase.table("inventario").select("id, cantidad").eq("codigo", codigo).eq("taller_id", taller_id).execute().data
+    return supabase.table("inventario").select("id, cantidad, aplicacion").eq("codigo", codigo).eq("taller_id", taller_id).execute().data
 
 
 def obtener(taller_id, inventario_id, columnas: str = "cantidad") -> dict | None:

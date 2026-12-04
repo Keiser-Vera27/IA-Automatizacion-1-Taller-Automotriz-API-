@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from postgrest.exceptions import APIError
 
+from backend.core.busqueda_repuestos import es_aplicacion_vacia
 from backend.core.normalizacion import _sin_tildes, normalizar_kilometraje
 from backend.repositorios import (
     gastos as repo_gastos,
@@ -332,13 +333,19 @@ def aplicar_ingreso_inventario(d: dict, ctx: ContextoMensaje) -> Desenlace:
     if inv_res:
         rep_existente = inv_res[0]
         nueva_cantidad = rep_existente["cantidad"] + d.get("cantidad", 0)
-        repo_inventario.actualizar(rep_existente["id"], {
+        cambios = {
             "cantidad": nueva_cantidad,
             "costo": d.get("costo", 0.0),
             "precio_venta": d.get("precio_venta", 0.0),
             "proveedor": d.get("proveedor", "General"),
             "fecha_actualizacion": ctx.tiempo_actual
-        })
+        }
+        # Si el repuesto estaba sin aplicación ("General") y ahora el mensaje dice para
+        # qué vehículo es, se completa; una aplicación ya cargada no se pisa.
+        nueva_aplicacion = str(d.get("aplicacion") or "").strip()
+        if es_aplicacion_vacia(rep_existente.get("aplicacion")) and not es_aplicacion_vacia(nueva_aplicacion):
+            cambios["aplicacion"] = nueva_aplicacion
+        repo_inventario.actualizar(rep_existente["id"], cambios)
     else:
         try:
             repo_inventario.crear({
@@ -347,7 +354,7 @@ def aplicar_ingreso_inventario(d: dict, ctx: ContextoMensaje) -> Desenlace:
                 "nombre": d.get("nombre", ""),
                 "marca": d.get("marca", ""),
                 "proveedor": d.get("proveedor", "General"),
-                "aplicacion": d.get("aplicacion", "General"),
+                "aplicacion": str(d.get("aplicacion") or "").strip() or "General",
                 "cantidad": d.get("cantidad", 0),
                 "costo": d.get("costo", 0.0),
                 "precio_venta": d.get("precio_venta", 0.0),

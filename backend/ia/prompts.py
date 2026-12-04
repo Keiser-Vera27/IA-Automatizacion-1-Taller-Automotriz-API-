@@ -35,6 +35,18 @@ def construir_prompt_extraccion(taller_id, texto: str, nombres_tecnicos: list[st
     Catálogo de repuestos en inventario (código: nombre):
     {lista_inventario_str}
 
+    REGLA DE INGRESO DE REPUESTOS AL INVENTARIO (tipo 'inventario'):
+    Si el mensaje dice que entran repuestos al stock (ej. "ingresa 3 bujías a inventario",
+    "llegaron 2 filtros del proveedor X"), es 'inventario', NUNCA 'reparacion'.
+    - 'codigo' es el CÓDIGO DEL REPUESTO que dice el mensaje (ej. "código cac003" -> "cac003").
+      Aunque tenga forma de placa (3 letras y 3 números), en un ingreso a inventario es el
+      código del repuesto, NO la placa de un vehículo.
+    - 'marca' es la marca del REPUESTO (ej. Stark, Bosch, NGK), no la del vehículo.
+    - 'aplicacion' son los vehículos con los que es compatible, escritos completos y con la
+      marca del vehículo: "para chev spark" -> "Chevrolet Spark"; "sail 1.4 2013" ->
+      "Chevrolet Sail 1.4 2013"; "aveo y spark" -> "Chevrolet Aveo, Chevrolet Spark".
+      Usa "General" SOLO si el mensaje no dice para qué vehículo es.
+
     REGLA DE REPUESTOS USADOS:
     Si el mensaje menciona que se usó, cambió o vendió un repuesto (por nombre o por código), 
     BUSCA en el catálogo de inventario de arriba cuál coincide y pon su "codigo" EXACTO en 
@@ -105,7 +117,8 @@ def construir_prompt_extraccion(taller_id, texto: str, nombres_tecnicos: list[st
           "responsable": ""
       }} | null,
       "inventario": {{
-          "codigo": "", "nombre": "", "marca": "", "cantidad": 0, "costo": 0.0, "precio_venta": 0.0, "proveedor": ""
+          "codigo": "", "nombre": "", "marca": "", "aplicacion": "vehículos compatibles o General",
+          "cantidad": 0, "costo": 0.0, "precio_venta": 0.0, "proveedor": ""
       }} | null,
       "devolucion": {{
           "codigo": "", "cantidad": 0, "motivo": ""

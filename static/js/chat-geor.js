@@ -19,7 +19,27 @@ import { moduloActivo } from './sesion-y-modulos.js';
 const SIMBOLO_GEOR = '<svg aria-hidden="true"><use href="#simbolo-geor"/></svg>';
 const ICONO_OK = '<svg class="icono" viewBox="0 0 24 24" style="width:15px;height:15px"><path d="m5 12 5 5 9-10"/></svg>';
 // Placas ecuatorianas en el texto (ABC123, ABC-1234, AB123C de moto)
-const PATRON_PLACA = /\b([A-Z]{3})-?(\d{3,4})\b/i;
+const PATRON_PLACA = /\b([A-Z]{3})-?(\d{3,4})\b/gi;
+// "código cac003", "cod. ABC123", "ref ABC-123": eso es el código de un repuesto, no una placa
+const ANTES_DE_UN_CODIGO = /\b(c[oó]d(igo)?|ref(erencia)?|sku|serie|n[uú]mero de parte|parte)\s*[:#.\-]?\s*$/i;
+// Mensajes de inventario: ahí una "placa" casi siempre es un código de repuesto
+const ES_DE_INVENTARIO = /\b(inventario|stock|bodega|existencias?)\b/i;
+
+// Placa mencionada en el mensaje del usuario, para el botón "Ver en el taller".
+// Descarta lo que tiene forma de placa pero es un código de repuesto: lo que va
+// después de "código"/"ref", y en mensajes de inventario cualquier "placa" que no
+// sea un vehículo que esté hoy en el taller.
+function placaMencionada(texto) {
+    const enTaller = new Set(ultimosVehiculos.map(v => String(v.vehiculo || '').toUpperCase().replace(/[^A-Z0-9]/g, '')));
+    const deInventario = ES_DE_INVENTARIO.test(texto);
+    for (const m of String(texto || '').matchAll(PATRON_PLACA)) {
+        const limpia = m[0].toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (ANTES_DE_UN_CODIGO.test(texto.slice(Math.max(0, m.index - 25), m.index))) continue;
+        if (deInventario && !enTaller.has(limpia)) continue;
+        return m[0];
+    }
+    return null;
+}
 
 function horaCorta(d = new Date()) {
     return d.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -116,7 +136,7 @@ function agregarMensajeGeor(mensaje, tipo, { markdown = false } = {}) {
         cuerpo = `<span class="resultado">${ICONO_OK}Listo</span><div style="margin-top:4px">${cuerpo}</div>`;
     }
     // Enlace al vehículo del que se habló, si aparece en el taller
-    const placa = (ultimoMensajeUsuario.match(PATRON_PLACA) || [])[0];
+    const placa = placaMencionada(ultimoMensajeUsuario);
     let pie = '';
     if (tipo === 'success' && placa) {
         const limpia = placa.toUpperCase().replace(/[^A-Z0-9]/g, '');

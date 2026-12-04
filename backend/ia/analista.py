@@ -5,6 +5,7 @@ herramientas (funciones de reporte) y redacta la respuesta con la IA.
 
 import json
 
+from backend.core.busqueda_repuestos import ordenar_por_parecido
 from backend.core.normalizacion import _sin_tildes, normalizar_placa
 from backend.core.tiempo import limites_dia_ecuador, validar_fecha_iso
 from backend.ia.proveedores import (
@@ -12,7 +13,7 @@ from backend.ia.proveedores import (
     hay_respaldo,
     redactar_con_respaldo,
 )
-from backend.repositorios import analitica as repo_analitica, reparaciones as repo_reparaciones
+from backend.repositorios import analitica as repo_analitica, inventario as repo_inventario, reparaciones as repo_reparaciones
 
 # ==============================================================================
 # GERENTE ANALÍTICO 
@@ -108,7 +109,8 @@ HERRAMIENTAS_REPORTES = [
             "description": (
                 "Busca repuestos en el inventario por nombre, código, marca o descripción libre "
                 "de compatibilidad (ej: 'sensor CKP Sail 1.4 2013'). No hace falta el código exacto: "
-                "la búsqueda es flexible y puede devolver varios resultados de distintas marcas."
+                "la búsqueda es flexible y puede devolver varios resultados de distintas marcas. "
+                "Un modelo de vehículo (Spark, Sail, Aveo) es la APLICACIÓN del repuesto, no su marca."
             ),
             "parameters": {
                 "type": "object",
@@ -201,7 +203,23 @@ def ejecutar_funcion_reporte(cliente_seguro, nombre_funcion: str, args: dict) ->
         # es el que guarda la compatibilidad de vehículo — nunca lo infiere la IA.
         taller_id = args.get("_taller_id")
         data = repo_analitica.buscar_repuestos(cliente_seguro, taller_id, termino, 15)
-        return {"resultados": data}
+        if data:
+            return {"resultados": data}
+        # La búsqueda de la base exige TODAS las palabras y no entiende tildes ni
+        # abreviaturas ("cuerpos aceleracion chev spark"). Si no encontró nada, se
+        # busca con tolerancia sobre el inventario del taller y se avisa qué palabras
+        # no aparecieron (por ejemplo, un vehículo que no figura en la aplicación).
+        parecidos = ordenar_por_parecido(repo_inventario.todo_del_taller(cliente_seguro, taller_id), termino)
+        if not parecidos["resultados"]:
+            return {"resultados": []}
+        faltan = parecidos["palabras_sin_coincidencia"]
+        return {
+            "resultados": parecidos["resultados"],
+            "nota": ("Coincidencia parcial: estos repuestos no mencionan "
+                     + ", ".join(f"'{p}'" for p in faltan)
+                     + " en su nombre, marca, código ni aplicación registrada. Dilo al usuario: "
+                       "puede que sí le sirvan pero su aplicación no esté cargada.") if faltan else "",
+        }
 
     return {"error": f"Función '{nombre_funcion}' no reconocida"}
 
@@ -211,6 +229,8 @@ def formatear_resultado_sin_ia(nombre_funcion: str, resultado: dict) -> str:
         if not items:
             return "No encontré ningún repuesto que coincida con esa descripción."
         lineas = [f"**Encontrado{'s' if len(items) > 1 else ''} ({len(items)}):**"]
+        if resultado.get("nota"):
+            lineas.insert(0, "_Coincidencia parcial: revisa la aplicación de estos repuestos._")
         for r in items:
             lineas.append(
                 f"- **{r.get('nombre', '?')}** — Marca: {r.get('marca', 'N/A')} · "
@@ -308,6 +328,9 @@ def responder_consulta_analitica(cliente_seguro, texto_usuario: str, taller_id) 
         "Redacta la respuesta final en español, clara y con formato Markdown. "
         "Si el resultado viene vacío, dilo explícitamente en vez de inventar datos. "
         "Si el resultado trae varios repuestos (distintas marcas, códigos o aplicaciones), "
+        "Si el resultado trae una 'nota' de coincidencia parcial, dilo con tus palabras: "
+        "los repuestos encontrados no indican ese vehículo en su aplicación registrada. "
+        "Nunca digas que un modelo de vehículo (Spark, Aveo...) es la marca del repuesto. "
         "MUÉSTRALOS TODOS por separado con su marca, precio y stock — nunca elijas uno solo "
         "ni afirmes cuál es el correcto para el vehículo del cliente; esa decisión es del taller, "
         "no tuya. Nunca afirmes que un repuesto es compatible con un vehículo salvo que el campo "

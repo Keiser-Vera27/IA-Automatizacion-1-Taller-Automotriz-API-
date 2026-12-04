@@ -131,11 +131,11 @@ class GastoTaller(BaseModel):
     responsable: str = Field(description="Nombre de la persona que realizó el gasto")
 
 class RepuestoInventario(BaseModel):
-    codigo: str = Field(description="Código del repuesto (ej: vss005). Si no tiene, pon 'S/C'")
+    codigo: str = Field(description="Código del repuesto (ej: vss005, cac003); aunque parezca una placa, aquí es el código. Si no tiene, pon 'S/C'")
     nombre: str = Field(description="Nombre de la pieza (ej: sensor vss, pastillas)")
-    marca: str = Field(description="Marca del repuesto (ej: besuto)")
+    marca: str = Field(description="Marca del repuesto, no del vehículo (ej: besuto, stark)")
     proveedor: str = Field(description="Nombre del proveedor o distribuidor que vendió o dejó el repuesto", default="General")
-    aplicacion: str = Field(description="Para qué vehículo/marca es (ej: kia)", default="General")
+    aplicacion: str = Field(description="Vehículos compatibles, completos (ej: 'Chevrolet Spark'); 'General' si no se dice", default="General")
     cantidad: int = Field(description="Cantidad de unidades que ingresan")
     costo: float = Field(description="Precio que le costó al taller comprarlo")
     precio_venta: float = Field(description="Precio sugerido de venta al cliente")
