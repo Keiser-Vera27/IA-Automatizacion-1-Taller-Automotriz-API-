@@ -5,7 +5,8 @@ herramientas (funciones de reporte) y redacta la respuesta con la IA.
 
 import json
 
-from backend.core.normalizacion import normalizar_placa
+from backend.core.normalizacion import _sin_tildes, normalizar_placa
+from backend.core.tiempo import limites_dia_ecuador, validar_fecha_iso
 from backend.ia.proveedores import (
     elegir_herramienta_con_respaldo,
     hay_respaldo,
@@ -64,6 +65,26 @@ HERRAMIENTAS_REPORTES = [
     {
         "type": "function",
         "function": {
+            "name": "clientes_top_gasto",
+            "description": (
+                "Ranking de los clientes que más dinero han gastado en el taller (top 3 por defecto, "
+                "o la cantidad que pida el usuario, hasta 10), con el total gastado, el número de "
+                "visitas cobradas y los vehículos de cada uno. Úsala cuando pidan VARIOS clientes: "
+                "'top 3 de clientes', 'los 5 clientes que más gastan', 'mis mejores clientes'."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "cantidad": {"type": "integer", "description": "Cuántos clientes devolver, 1 a 10. Por defecto 3"},
+                    "fecha_inicio": {"type": "string", "description": "Fecha inicio YYYY-MM-DD, opcional"},
+                    "fecha_fin": {"type": "string", "description": "Fecha fin YYYY-MM-DD, opcional"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "rendimiento_tecnico",
             "description": (
                 "Calcula cuánto dinero ha generado un técnico específico, o el ranking de todos "
@@ -98,6 +119,48 @@ HERRAMIENTAS_REPORTES = [
     },
 ]
 
+def ranking_clientes_por_gasto(cliente_seguro, taller_id, cantidad=3,
+                               fecha_inicio: str | None = None, fecha_fin: str | None = None) -> list[dict]:
+    """
+    Top N de clientes por dinero gastado (órdenes 'Terminado', igual que el "Total gastado"
+    de la ficha del vehículo). Agrupa por nombre del cliente sin tildes ni mayúsculas para
+    que "José Pérez" y "jose perez" cuenten como el mismo; si la orden no tiene nombre,
+    usa el teléfono. Fechas opcionales (YYYY-MM-DD, hora de Ecuador) sobre la fecha de salida.
+    """
+    try:
+        cantidad = max(1, min(10, int(cantidad or 3)))
+    except (TypeError, ValueError):
+        cantidad = 3
+    inicio = validar_fecha_iso(fecha_inicio) if fecha_inicio else None
+    fin = validar_fecha_iso(fecha_fin) if fecha_fin else None
+    filas = repo_analitica.cobradas_para_ranking(
+        cliente_seguro, taller_id,
+        limites_dia_ecuador(inicio)[0] if inicio else None,
+        limites_dia_ecuador(fin)[1] if fin else None)
+
+    grupos: dict[str, dict] = {}
+    for o in filas:
+        nombre = str(o.get("cliente") or "").strip()
+        telefono = str(o.get("telefono") or "").strip()
+        clave = _sin_tildes(nombre).strip() or telefono
+        if not clave:
+            continue   # sin nombre ni teléfono no hay a quién atribuirle el gasto
+        g = grupos.setdefault(clave, {"cliente": nombre or telefono, "telefono": telefono,
+                                      "total_gastado": 0.0, "visitas": 0, "vehiculos": []})
+        g["total_gastado"] += float(o.get("cobro") or 0)
+        g["visitas"] += 1
+        placa = str(o.get("vehiculo") or "").strip()
+        if placa and placa not in g["vehiculos"]:
+            g["vehiculos"].append(placa)
+        if telefono and not g["telefono"]:
+            g["telefono"] = telefono
+
+    ranking = sorted(grupos.values(), key=lambda g: g["total_gastado"], reverse=True)[:cantidad]
+    for g in ranking:
+        g["total_gastado"] = round(g["total_gastado"], 2)
+    return ranking
+
+
 def ejecutar_funcion_reporte(cliente_seguro, nombre_funcion: str, args: dict) -> dict:
     if nombre_funcion == "historial_vehiculo":
         placa = normalizar_placa(args.get("placa", ""))
@@ -117,6 +180,11 @@ def ejecutar_funcion_reporte(cliente_seguro, nombre_funcion: str, args: dict) ->
             params["p_fecha_fin"] = args["fecha_fin"]
         data = repo_analitica.cliente_top_gasto(cliente_seguro, params)
         return {"resultado": data[0] if data else None}
+
+    if nombre_funcion == "clientes_top_gasto":
+        return {"resultados": ranking_clientes_por_gasto(
+            cliente_seguro, args.get("_taller_id"), args.get("cantidad"),
+            args.get("fecha_inicio"), args.get("fecha_fin"))}
 
     if nombre_funcion == "rendimiento_tecnico":
         params = {"p_taller_id": args.get("_taller_id"), "p_mes": args.get("mes"), "p_anio": args.get("anio")}
@@ -169,6 +237,17 @@ def formatear_resultado_sin_ia(nombre_funcion: str, resultado: dict) -> str:
         if not r:
             return "No hay datos suficientes para calcular esto todavía."
         return f"**Resultado:** {r}"
+
+    if nombre_funcion == "clientes_top_gasto":
+        items = resultado.get("resultados", [])
+        if not items:
+            return "No hay órdenes cobradas para armar el ranking de clientes en ese periodo."
+        lineas = [f"**Top {len(items)} de clientes que más han gastado:**"]
+        for i, r in enumerate(items, start=1):
+            vehiculos = ", ".join(r.get("vehiculos") or []) or "sin placa"
+            lineas.append(f"{i}. **{r.get('cliente', '?')}**: ${r.get('total_gastado', 0):,.2f} "
+                          f"({r.get('visitas', 0)} visitas, vehículos: {vehiculos})")
+        return "\n".join(lineas)
 
     if nombre_funcion == "rendimiento_tecnico":
         items = resultado.get("resultados", [])
