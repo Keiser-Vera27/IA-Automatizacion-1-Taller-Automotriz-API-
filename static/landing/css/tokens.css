@@ -1,0 +1,46 @@
+/* =========================================================
+   DESIGN TOKENS — OFICIAL DE REGISTROS (DARK MODE FINTECH/SAAS)
+   ========================================================= */
+:root {
+  /* Fondos */
+  --bg-space: #05060a;
+  --bg-alt: #080a0f;
+  --surface-1: #0e1117;
+  --surface-2: #131822;
+  --surface-hover: #181f2c;
+
+  /* Bordes */
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  /* Tipografía */
+  --text-primary: #f4f6fb;
+  --text-secondary: #9aa4b8;
+  --text-muted: #6c768a;
+  --text-on-brand: #07090f;
+
+  /* Paleta luminosa real de marca */
+  --brand-mint: #9ef0c8;
+  --brand-yellow: #f7f09c;
+  --brand-lilac: #c9b6ff;
+  --brand-pink: #f8b4d9;
+
+  --brand-gradient: linear-gradient(
+    135deg,
+    var(--brand-mint) 0%,
+    var(--brand-yellow) 36%,
+    var(--brand-lilac) 70%,
+    var(--brand-pink) 100%
+  );
+
+  --brand-glow: 0 0 36px rgba(158, 240, 200, 0.14), 0 0 48px rgba(201, 182, 255, 0.12);
+
+  /* Espaciado y radios */
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --container-max: 1160px;
+
+  /* Transiciones */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}

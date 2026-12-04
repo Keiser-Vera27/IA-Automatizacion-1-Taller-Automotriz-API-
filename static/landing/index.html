@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Oficial de Registros: software de gestión inteligente para talleres automotrices. Controla placas, garantías, órdenes de trabajo, caja y consultas con Geor IA." />
+  <title>Oficial de Registros | Gestión Inteligente para Talleres Automotrices</title>
+  <!-- Dirección canónica y tarjetas para redes: {{URL_PUBLICA}} lo completa el servidor (ruta "/") -->
+  <link rel="canonical" href="{{URL_PUBLICA}}/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="es_EC" />
+  <meta property="og:site_name" content="Oficial de Registros" />
+  <meta property="og:title" content="Oficial de Registros | Gestión inteligente para talleres automotrices" />
+  <meta property="og:description" content="Placas, garantías, órdenes de trabajo y cuadre de caja en un solo lugar. Registra y consulta escribiéndole a Geor IA como hablas en el taller." />
+  <meta property="og:url" content="{{URL_PUBLICA}}/" />
+  <meta property="og:image" content="{{URL_PUBLICA}}/web/brand/icon-512.png" />
+  <meta name="twitter:card" content="summary" />
+  <!-- Identidad: los mismos íconos de la app -->
+  <link rel="icon" href="/web/brand/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/web/brand/favicon.ico" sizes="48x48" />
+  <link rel="apple-touch-icon" href="/web/brand/apple-touch-icon.png" />
+  <meta name="theme-color" content="#05060a" />
+  <!-- Datos estructurados: qué es el producto (sin precios ni reseñas inventadas) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Oficial de Registros",
+    "applicationCategory": "BusinessApplication",
+    "operatingSystem": "Web",
+    "inLanguage": "es",
+    "url": "{{URL_PUBLICA}}/",
+    "image": "{{URL_PUBLICA}}/web/brand/icon-512.png",
+    "description": "Software de gestión para talleres automotrices: historial por placa, garantías, órdenes de trabajo descargables, cuadre de caja y consultas en lenguaje natural con Geor IA.",
+    "areaServed": "EC"
+  }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/landing/css/tokens.css" />
+  <link rel="stylesheet" href="/landing/css/base.css" />
+  <link rel="stylesheet" href="/landing/css/components.css" />
+  <link rel="stylesheet" href="/landing/css/sections.css" />
+</head>
+<body>
+  <!-- =========================================================
+       1. BARRA DE NAVEGACIÓN (HEADER)
+       ========================================================= -->
+  <header class="site-header" id="top">
+    <div class="container header-inner">
+      <a href="#top" class="brand" aria-label="Inicio Oficial de Registros">
+        <img class="brand-logo" src="/web/brand/favicon.svg" alt="" width="32" height="32" />
+        <span class="brand-name">Oficial de Registros</span>
+      </a>
+
+      <nav class="main-nav" id="mainNav" aria-label="Navegación principal">
+        <a href="#problemas">Problemas</a>
+        <a href="#geor-ia">Geor IA</a>
+        <a href="#modulos">Funciones</a>
+        <a href="#comparativa">Comparativa</a>
+        <a href="#faq">Preguntas frecuentes</a>
+        <a href="#cta-final" class="btn btn-brand solo-menu">Solicitar demo</a>
+      </nav>
+
+      <div class="header-actions">
+        <a href="/web/" class="btn btn-ghost">Iniciar sesión</a>
+        <a href="#cta-final" class="btn btn-brand">Solicitar demo</a>
+        <button class="nav-toggle" id="navToggle" type="button" aria-label="Abrir menú" aria-expanded="false">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- =========================================================
+         2. SECCIÓN HERO
+         ========================================================= -->
+    <section class="hero section">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="eyebrow">Gestión inteligente para talleres automotrices</div>
+          <h1 class="hero-title">
+            Deja el papel y los cuadernos. Controla cada
+            <span class="brand-text">placa, garantía y cierre de caja</span>
+            de tu taller.
+          </h1>
+          <p class="hero-subtitle">
+            Registra ingresos y gastos escribiéndole a <strong>Geor IA</strong> como hablas normalmente, consulta el historial real de cada vehículo en segundos y descarga órdenes de trabajo y cuadres listos al instante.
+          </p>
+
+          <div class="hero-cta-group">
+            <a href="#cta-final" class="btn btn-brand btn-lg">Ver demostración en vivo</a>
+            <a href="#geor-ia" class="btn btn-secondary btn-lg">Explorar Geor IA</a>
+          </div>
+
+          <div class="hero-metrics">
+            <div class="metric-item">
+              <span class="metric-label">Búsqueda inmediata</span>
+              <strong class="metric-value">Historial por placa</strong>
+            </div>
+            <div class="metric-divider" aria-hidden="true"></div>
+            <div class="metric-item">
+              <span class="metric-label">Registro conversacional</span>
+              <strong class="metric-value">Lenguaje natural</strong>
+            </div>
+            <div class="metric-divider" aria-hidden="true"></div>
+            <div class="metric-item">
+              <span class="metric-label">Entregables al instante</span>
+              <strong class="metric-value">Orden y cuadre</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Vista previa estructurada del sistema -->
+        <div class="hero-preview" aria-label="Vista previa del panel operativo de Oficial de Registros">
+          <div class="preview-shell">
+            <div class="preview-topbar">
+              <div class="window-dots" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </div>
+              <span class="preview-url">Panel del taller (datos de ejemplo)</span>
+              <span class="status-pill">Caja activa en USD</span>
+            </div>
+
+            <div class="preview-body">
+              <div class="preview-card preview-plate-card">
+                <div class="preview-card-head">
+                  <span class="tag-muted">Consulta por placa</span>
+                  <span class="plate-badge">GBA-1234</span>
+                </div>
+                <div class="plate-details">
+                  <div>
+                    <span class="detail-label">Vehículo / Cliente</span>
+                    <strong>Kia Sportage, Roberto Cedeño</strong>
+                  </div>
+                  <div>
+                    <span class="detail-label">Visitas registradas</span>
+                    <strong>4 visitas, cliente recurrente</strong>
+                  </div>
+                  <div>
+                    <span class="detail-label">Último trabajo y técnico</span>
+                    <strong>Kit de embrague, técnico Luis</strong>
+                  </div>
+                  <div>
+                    <span class="detail-label">Garantía vigente</span>
+                    <strong class="text-mint">Activa hasta 15/06/2027 o 10.000 km</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div class="preview-card preview-ai-card">
+                <div class="preview-card-head">
+                  <span class="brand-badge">Geor IA</span>
+                  <span class="detail-label">Consulta en lenguaje natural</span>
+                </div>
+                <p class="ai-prompt">
+                  “Dame el top 3 de técnicos que más han generado este mes, con monto y trabajos.”
+                </p>
+                <div class="ai-response">
+                  <div class="ai-row">
+                    <span>1. Luis M. (7 trabajos)</span>
+                    <strong>$1,420.00</strong>
+                  </div>
+                  <div class="ai-row">
+                    <span>2. Marco P. (5 trabajos)</span>
+                    <strong>$980.00</strong>
+                  </div>
+                  <div class="ai-row">
+                    <span>3. Andrés R. (4 trabajos)</span>
+                    <strong>$740.00</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         3. DOLORES REALES DEL MOSTRADOR
+         ========================================================= -->
+    <section class="section section-alt" id="problemas">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">El problema diario</span>
+          <h2>Lo que pasa todos los días cuando el taller depende de la memoria o el papel</h2>
+          <p>
+            Si te ha pasado alguna de estas situaciones en el mostrador, ya sabes cuánto tiempo y dinero se escapa sin darte cuenta.
+          </p>
+        </div>
+
+        <div class="cards-grid cols-2">
+          <article class="surface-card">
+            <div class="card-index">01</div>
+            <h3>Reclamos de garantía sin respaldo</h3>
+            <p>
+              Vuelve un cliente pidiendo garantía por un trabajo anterior, buscas entre hojas o mensajes sueltos y no encuentras fecha, kilometraje ni condiciones acordadas.
+            </p>
+          </article>
+
+          <article class="surface-card">
+            <div class="card-index">02</div>
+            <h3>Descuentos a ciegas</h3>
+            <p>
+              Un cliente asegura que "siempre viene" y pide rebaja, pero no tienes cómo comprobar cuántas veces te ha visitado realmente ni qué se le ha facturado.
+            </p>
+          </article>
+
+          <article class="surface-card">
+            <div class="card-index">03</div>
+            <h3>Trabajos con fallas sin responsable claro</h3>
+            <p>
+              Un vehículo regresa con un detalle y nadie recuerda con certeza qué técnico atendió esa orden para corregir o evaluar su desempeño.
+            </p>
+          </article>
+
+          <article class="surface-card">
+            <div class="card-index">04</div>
+            <h3>Cierres de caja y bonos al cálculo</h3>
+            <p>
+              Llega el final del día o del mes y te cuesta cuadrar ingresos contra gastos, saber qué servicio se mueve más o medir quién produjo más para darle un bono justo.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         4. SECCIÓN DIFERENCIADOR: GEOR IA (DEMO INTERACTIVA)
+         ========================================================= -->
+    <section class="section" id="geor-ia">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">El diferencial de Oficial de Registros</span>
+          <h2>
+            No llenes formularios eternos. Pídeselo a
+            <span class="brand-text">Geor IA</span>
+            como hablas normalmente.
+          </h2>
+          <p>
+            Registra movimientos operativos o consulta información clave de tu negocio en segundos, desde el celular en el patio o desde la PC en oficina.
+          </p>
+        </div>
+
+        <div class="ai-showcase">
+          <div class="ai-prompts-list" role="tablist" aria-label="Ejemplos de consultas con Geor IA">
+            <button class="prompt-tab active" type="button" data-prompt="registro-vehiculo">
+              <span class="prompt-category">Registro rápido</span>
+              <strong>“Ingresa un Kia Sportage placa GBA-1234 para cambio de embrague con Luis por $180.”</strong>
+            </button>
+
+            <button class="prompt-tab" type="button" data-prompt="registro-gasto">
+              <span class="prompt-category">Control de gastos</span>
+              <strong>“Registra un gasto de $40 en pastillas de freno para la Hilux.”</strong>
+            </button>
+
+            <button class="prompt-tab" type="button" data-prompt="consulta-placa">
+              <span class="prompt-category">Trazabilidad por placa</span>
+              <strong>“¿Quién trabajó el embrague del GBA-1234 y cuándo fue su última visita?”</strong>
+            </button>
+
+            <button class="prompt-tab" type="button" data-prompt="top-tecnicos">
+              <span class="prompt-category">Bonos y desempeño</span>
+              <strong>“Dame el top 3 de técnicos que más han generado este mes, con cifras y trabajos.”</strong>
+            </button>
+
+            <button class="prompt-tab" type="button" data-prompt="top-clientes">
+              <span class="prompt-category">Recurrencia real</span>
+              <strong>“¿Cuáles son los 3 clientes que más han gastado en nuestro taller?”</strong>
+            </button>
+          </div>
+
+          <div class="ai-console" id="aiConsole" aria-live="polite">
+            <div class="console-header">
+              <span class="brand-badge">Geor IA: respuesta de ejemplo</span>
+              <span class="console-status" id="consoleTag">Operación registrada</span>
+            </div>
+            <div class="console-user-msg" id="consoleQuestion">
+              “Ingresa un Kia Sportage placa GBA-1234 para cambio de embrague con Luis por $180.”
+            </div>
+            <div class="console-bot-msg" id="consoleAnswer">
+              <p class="console-summary">Orden registrada correctamente en el tablero diario:</p>
+              <ul class="console-list">
+                <li><strong>Placa:</strong> GBA-1234 (Kia Sportage)</li>
+                <li><strong>Servicio:</strong> Cambio de embrague, $180.00</li>
+                <li><strong>Técnico asignado:</strong> Luis</li>
+                <li><strong>Estado:</strong> Pendiente en patio</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         5. MÓDULOS Y ENTREGABLES
+         ========================================================= -->
+    <section class="section section-alt" id="modulos">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Control total</span>
+          <h2>Todo lo que necesitas para ordenar tu taller en un solo lugar</h2>
+          <p>
+            Cada registro alimenta automáticamente tu historial de clientes, el tablero operativo del día y los reportes descargables.
+          </p>
+        </div>
+
+        <div class="cards-grid cols-3">
+          <article class="surface-card">
+            <span class="module-tag">Vehículos y garantías</span>
+            <h3>Historial completo por placa</h3>
+            <p>
+              Consulta visitas anteriores, órdenes realizadas, técnico asignado y vigencia de garantía por fecha o kilometraje antes de dar un descuento o atender un reclamo.
+            </p>
+          </article>
+
+          <article class="surface-card">
+            <span class="module-tag">Operación diaria</span>
+            <h3>Pendientes vs. Terminados del día</h3>
+            <p>
+              Visualiza de un vistazo qué vehículos siguen en proceso en el patio y cuáles ya están listos para entregar durante la jornada.
+            </p>
+          </article>
+
+          <article class="surface-card">
+            <span class="module-tag">Comprobante al cliente</span>
+            <h3>Órdenes de trabajo descargables</h3>
+            <p>
+              Desde cualquier vehículo terminado, descarga la orden de trabajo con desglose claro de servicios, repuestos y totales lista para enviar o imprimir al cliente.
+            </p>
+          </article>
+
+          <article class="surface-card">
+            <span class="module-tag">Caja y finanzas</span>
+            <h3>Cuadre diario y por período</h3>
+            <p>
+              Controla facturado, egresos y saldo neto en dólares por hoy, esta semana, este mes o el rango de fechas que elijas, y descarga tu cuadre limpio al cerrar el día.
+            </p>
+          </article>
+
+          <article class="surface-card">
+            <span class="module-tag">Equipo y demanda</span>
+            <h3>Rendimiento de técnicos y servicios top</h3>
+            <p>
+              Identifica qué servicios generan mayor demanda y revisa el rendimiento y tasa de retorno por técnico para asignar bonos o porcentajes con datos reales.
+            </p>
+          </article>
+
+          <article class="surface-card highlight-card">
+            <span class="brand-badge">Multi-dispositivo</span>
+            <h3>Patio y oficina sincronizados</h3>
+            <p>
+              Anota ingresos o gastos desde el celular junto al vehículo y revisa métricas, caja y descargas desde la computadora de oficina sin instalar programas pesados.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         6. COMPARATIVA RÁPIDA
+         ========================================================= -->
+    <section class="section" id="comparativa">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Comparativa</span>
+          <h2>Hecho para el ritmo real de un taller, no para capturar datos horas después</h2>
+        </div>
+
+        <div class="table-wrapper">
+          <table class="comparison-table">
+            <thead>
+              <tr>
+                <th>Aspecto operativo</th>
+                <th>Cuaderno o Excel</th>
+                <th>Software tradicional pesado</th>
+                <th class="col-brand">Oficial de Registros</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Velocidad de registro</strong></td>
+                <td>Lento y manual</td>
+                <td>Muchos clics y pantallas</td>
+                <td class="col-brand">Lenguaje natural con Geor IA o ficha rápida</td>
+              </tr>
+              <tr>
+                <td><strong>Historial y garantías por placa</strong></td>
+                <td>Difícil de rastrear</td>
+                <td>Búsquedas dispersas</td>
+                <td class="col-brand">Consulta inmediata con visitas y técnico</td>
+              </tr>
+              <tr>
+                <td><strong>Orden de trabajo al cliente</strong></td>
+                <td>A mano o sin formato</td>
+                <td>Plantillas rígidas</td>
+                <td class="col-brand">Descargable al instante con servicios y repuestos</td>
+              </tr>
+              <tr>
+                <td><strong>Cierre de caja y bonos</strong></td>
+                <td>Cálculos manuales al cierre</td>
+                <td>Reportes complejos</td>
+                <td class="col-brand">Cuadre descargable y ranking real por técnico</td>
+              </tr>
+              <tr>
+                <td><strong>Uso en celular y PC</strong></td>
+                <td>Limitado a un solo lugar</td>
+                <td>Instalación en escritorio</td>
+                <td class="col-brand">Web responsiva instalable como app</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         7. PREGUNTAS FRECUENTES
+         ========================================================= -->
+    <section class="section section-alt" id="faq">
+      <div class="container faq-container">
+        <div class="section-header">
+          <span class="eyebrow">Dudas habituales</span>
+          <h2>Preguntas frecuentes</h2>
+        </div>
+
+        <div class="faq-list">
+          <div class="faq-item">
+            <button class="faq-question" type="button" aria-expanded="false">
+              <span>¿Necesito instalar un programa pesado en mi computadora?</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </button>
+            <div class="faq-answer" hidden>
+              <p>
+                No. Oficial de Registros funciona directamente desde el navegador en tu computadora, tablet o celular, y puedes agregarlo a tu pantalla de inicio como una aplicación sin ocupar espacio ni hacer instalaciones complejas.
+              </p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button" aria-expanded="false">
+              <span>¿Mis técnicos pueden usarlo desde el celular en el taller?</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </button>
+            <div class="faq-answer" hidden>
+              <p>
+                Sí. Está diseñado para registrar vehículos y gastos rápidamente desde el celular en el patio, mientras desde oficina administras caja, garantías, métricas de equipo y descargas.
+              </p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button" aria-expanded="false">
+              <span>¿Qué pasa si no sé usar comandos complicados para la IA?</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </button>
+            <div class="faq-answer" hidden>
+              <p>
+                No necesitas comandos técnicos ni palabras clave rígidas. A Geor IA le escribes exactamente como hablas en el taller para registrar un ingreso, anotar un gasto o pedir un reporte del mes.
+              </p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-question" type="button" aria-expanded="false">
+              <span>¿Puedo descargar las órdenes de trabajo y el cuadre de caja?</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </button>
+            <div class="faq-answer" hidden>
+              <p>
+                Sí. Desde las tarjetas de vehículos terminados puedes descargar la orden de trabajo detallada con servicios y repuestos, y en el módulo de caja puedes descargar el cuadre del día con ingresos, egresos y saldo neto.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         8. CIERRE / CTA FINAL
+         ========================================================= -->
+    <section class="section" id="cta-final">
+      <div class="container">
+        <div class="cta-box">
+          <span class="eyebrow">Empieza hoy</span>
+          <h2>Pon orden en cada placa, respaldo en cada garantía y claridad en tu caja.</h2>
+          <p>
+            Conoce cómo Oficial de Registros se adapta a la operación diaria de tu taller automotriz.
+          </p>
+          <div class="hero-cta-group center">
+            <a href="{{WHATSAPP_DEMO_URL}}" {{WHATSAPP_DEMO_OCULTO}} target="_blank" rel="noopener noreferrer" class="btn btn-brand btn-lg">
+              Solicitar acceso o demo
+            </a>
+            <a href="/web/" class="btn btn-secondary btn-lg">Ya tengo cuenta, entrar al sistema</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- =========================================================
+       9. FOOTER
+       ========================================================= -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="brand">
+        <img class="brand-logo" src="/web/brand/favicon.svg" alt="" width="32" height="32" />
+        <span class="brand-name">Oficial de Registros</span>
+      </div>
+      <nav class="footer-links" aria-label="Enlaces del pie">
+        <a href="/web/">Entrar al sistema</a>
+      </nav>
+      <p class="footer-copy">
+        © 2026 Oficial de Registros. Gestión inteligente para talleres automotrices.
+      </p>
+    </div>
+  </footer>
+
+  <script type="module" src="/landing/js/main.js"></script>
+</body>
+</html>

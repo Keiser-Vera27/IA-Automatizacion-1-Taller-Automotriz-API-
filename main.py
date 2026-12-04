@@ -6,6 +6,7 @@
 import os
 import io
 import re
+from pathlib import Path
 import json
 import asyncio
 import base64
@@ -19,7 +20,7 @@ import pandas as pd
 from fastapi import FastAPI, BackgroundTasks, Request, HTTPException, File, UploadFile, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field, field_validator, EmailStr
 from dotenv import load_dotenv
 from openai import OpenAI as ClienteOpenAICompatible
@@ -154,11 +155,55 @@ app.add_middleware(
 @app.middleware("http")
 async def no_cachear_frontend(request: Request, call_next):
     respuesta = await call_next(request)
-    if request.url.path.startswith("/web"):
+    if request.url.path.startswith(("/web", "/landing")) or request.url.path == "/":
         respuesta.headers["Cache-Control"] = "no-cache"
     return respuesta
 
 app.mount("/web", StaticFiles(directory="static", html=True), name="static")
+
+# ==============================================================================
+# PÁGINA PÚBLICA (LANDING) Y SEO
+# ==============================================================================
+# La raíz del dominio muestra la página de presentación (static/landing/). Sus
+# botones "Iniciar sesión" y "Entrar al sistema" llevan a la app en /web/.
+# El servidor completa en el HTML:
+#   {{URL_PUBLICA}}          dirección pública (variable URL_PUBLICA o la de Render)
+#   {{WHATSAPP_DEMO_URL}}    link de WhatsApp para pedir una demo (variable
+#                            WHATSAPP_DEMO: solo dígitos con código de país,
+#                            ej. 5939XXXXXXXX). Sin la variable, el botón se oculta.
+app.mount("/landing", StaticFiles(directory="static/landing"), name="landing")
+LANDING_HTML = Path(__file__).resolve().parent / "static" / "landing" / "index.html"
+MENSAJE_DEMO = "Hola, quiero conocer Oficial de Registros para mi taller"
+
+
+@app.get("/", include_in_schema=False)
+def pagina_publica(request: Request):
+    """Landing de Oficial de Registros, con la dirección pública y el WhatsApp de ventas."""
+    from urllib.parse import quote
+    html = LANDING_HTML.read_text(encoding="utf-8")
+    numero = re.sub(r"\D", "", os.getenv("WHATSAPP_DEMO", ""))
+    html = html.replace("{{URL_PUBLICA}}", url_publica(request))
+    html = html.replace("{{WHATSAPP_DEMO_URL}}", f"https://wa.me/{numero}?text={quote(MENSAJE_DEMO)}" if numero else "#cta-final")
+    html = html.replace("{{WHATSAPP_DEMO_OCULTO}}", "" if numero else "hidden")
+    return HTMLResponse(html)
+
+
+@app.get("/robots.txt", include_in_schema=False)
+def robots_txt(request: Request):
+    """Los buscadores indexan solo la landing: la app, el panel y las cotizaciones son privados."""
+    base = url_publica(request)
+    return PlainTextResponse(f"User-agent: *\nAllow: /$\nAllow: /landing/\nDisallow: /web/\nDisallow: /docs\n\nSitemap: {base}/sitemap.xml\n")
+
+
+@app.get("/sitemap.xml", include_in_schema=False)
+def sitemap_xml(request: Request):
+    """Mapa del sitio: por ahora la única página pública es la landing."""
+    base = url_publica(request)
+    xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+           f'  <url><loc>{base}/</loc><changefreq>monthly</changefreq><priority>1.0</priority></url>\n'
+           '</urlset>\n')
+    return Response(xml, media_type="application/xml")
 
 # ==============================================================================
 # DEPENDENCIA DE SEGURIDAD (ESCUDO MULTI-TENANT)
