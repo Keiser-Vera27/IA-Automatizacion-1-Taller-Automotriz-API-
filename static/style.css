@@ -3944,3 +3944,68 @@ html[data-theme="dark"] .campo-faltante .sin-cedula input.check-sin-cedula { acc
 @media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
     #panel-vehiculos-pendientes-container.carril-taller { scroll-behavior: smooth; }
 }
+
+/* ==========================================================================
+   DOCUMENTOS LEGALES: enlaces del login y pantalla de aceptación
+   ========================================================================== */
+#login-container .login-legal {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; margin-top: 14px;
+}
+#login-container .login-legal a { color: var(--tinta-3); font-size: var(--t-xs); text-decoration: none; }
+#login-container .login-legal a:hover { color: var(--tinta); text-decoration: underline; }
+
+body.con-pantalla-legal { overflow: hidden; }
+.pantalla-legal {
+    position: fixed; inset: 0; z-index: 10000;
+    display: grid; place-items: center; padding: 16px;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    background: rgba(10, 8, 28, 0.6);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    overflow-y: auto;
+}
+.tarjeta-legal {
+    width: 100%; max-width: 520px; box-sizing: border-box;
+    padding: 28px 24px 22px; border-radius: 22px;
+    background: #FFFFFF; color: #1E1B4B;
+    box-shadow: 0 30px 70px -20px rgba(0, 0, 0, 0.5);
+}
+html[data-theme="dark"] .tarjeta-legal { background: #141634; color: #F4F2FF; border: 1px solid rgba(255, 255, 255, 0.1); }
+.tarjeta-legal .logo-legal { height: 28px; width: auto; display: block; margin-bottom: 18px; }
+.tarjeta-legal .logo-legal.claro { display: none; }
+html[data-theme="light"] .tarjeta-legal .logo-legal.oscuro { display: none; }
+html[data-theme="light"] .tarjeta-legal .logo-legal.claro { display: block; }
+.tarjeta-legal h2 { margin: 0 0 6px; font-size: 1.375rem; font-weight: 800; letter-spacing: -0.02em; }
+.tarjeta-legal .bajada-legal { margin: 0 0 18px; font-size: 0.9375rem; line-height: 1.5; color: #5B6478; }
+html[data-theme="dark"] .tarjeta-legal .bajada-legal { color: #B4B0D6; }
+
+.casillas-legal { display: flex; flex-direction: column; gap: 10px; }
+.casilla-legal {
+    display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 12px; align-items: start;
+    padding: 14px; border-radius: 14px; cursor: pointer;
+    border: 1px solid rgba(124, 58, 237, 0.18); background: #F8F5FF;
+    font-size: 0.875rem; line-height: 1.5;
+}
+html[data-theme="dark"] .casilla-legal { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.12); }
+.casilla-legal:has(input:checked) { border-color: #7030EF; }
+html[data-theme="dark"] .casilla-legal:has(input:checked) { border-color: #C6FF3D; }
+.casilla-legal input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: #7030EF; cursor: pointer; }
+html[data-theme="dark"] .casilla-legal input { accent-color: #C6FF3D; }
+.casilla-legal a { display: inline-block; margin-top: 4px; font-weight: 650; color: #6D28D9; }
+html[data-theme="dark"] .casilla-legal a { color: #C7B8FF; }
+
+.tarjeta-legal .otros-legal { margin: 14px 0 0; font-size: 0.8125rem; line-height: 1.5; color: #5B6478; }
+html[data-theme="dark"] .tarjeta-legal .otros-legal { color: #B4B0D6; }
+.tarjeta-legal .otros-legal a { color: inherit; }
+.tarjeta-legal .error-legal { margin: 12px 0 0; color: #DC2626; font-size: 0.875rem; }
+html[data-theme="dark"] .tarjeta-legal .error-legal { color: #FCA5A5; }
+
+.acciones-legal { display: flex; gap: 10px; margin-top: 20px; }
+.acciones-legal button {
+    flex: 1; min-height: 46px; border-radius: 999px; font: inherit; font-weight: 700; font-size: 0.9375rem; cursor: pointer;
+}
+.acciones-legal .salir-legal { flex: 0 0 auto; padding: 0 20px; background: transparent; color: inherit; border: 1px solid rgba(124, 58, 237, 0.25); }
+html[data-theme="dark"] .acciones-legal .salir-legal { border-color: rgba(255, 255, 255, 0.2); }
+.acciones-legal .aceptar-legal { border: 0; color: #FFFFFF; background: linear-gradient(135deg, #7030EF, #DB1FFF); }
+html[data-theme="dark"] .acciones-legal .aceptar-legal { color: #16112A; background: linear-gradient(135deg, #C6FF3D, #8BF0FF); }
+.acciones-legal .aceptar-legal:disabled { opacity: 0.4; cursor: not-allowed; }
+.acciones-legal button:focus-visible, .casilla-legal input:focus-visible { outline: 3px solid #A58BFF; outline-offset: 2px; }

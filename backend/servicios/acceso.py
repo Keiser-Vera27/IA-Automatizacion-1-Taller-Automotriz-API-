@@ -7,6 +7,7 @@ from fastapi import HTTPException, Request
 
 from backend.core.tiempo import hoy_ecuador_str
 from backend.repositorios import talleres, usuarios
+from backend.servicios import legal
 
 # ==============================================================================
 # DEPENDENCIA DE SEGURIDAD (ESCUDO MULTI-TENANT)
@@ -49,9 +50,30 @@ def obtener_cliente_seguro(request: Request):
         if estado_pago == "suspendido" or (fecha_vencimiento and hoy_ecuador_str() > str(fecha_vencimiento)[:10]):
             raise HTTPException(status_code=402, detail=mensaje_amable)
 
+    # Términos y privacidad: sin aceptar la versión vigente no se usa la app.
+    # 428 = "falta una condición previa"; el frontend muestra la pantalla de aceptación.
+    if not legal.esta_al_dia(str(usuario.id)):
+        raise HTTPException(status_code=428, detail="Debes aceptar los Términos y condiciones y la Política de privacidad.")
+
     cliente_seguro = usuarios.cliente_del_usuario(token)
 
     return cliente_seguro, taller_id
+
+
+def obtener_usuario_del_taller(request: Request):
+    """Usuario autenticado y su taller, sin revisar suscripción ni aceptación legal.
+    Solo para la pantalla de aceptación (que debe funcionar justamente antes de aceptar)."""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Falta el Pase VIP (Token)")
+    try:
+        usuario = usuarios.obtener_usuario(auth_header.split(" ")[1])
+        taller_id = usuario.app_metadata.get("taller_id") if usuario.app_metadata else None
+    except Exception:
+        raise HTTPException(status_code=401, detail="Sesión inválida o expirada")
+    if not taller_id:
+        raise HTTPException(status_code=403, detail="Usuario sin taller asignado")
+    return usuario, taller_id
 
 
 def obtener_superadmin(request: Request) -> str:

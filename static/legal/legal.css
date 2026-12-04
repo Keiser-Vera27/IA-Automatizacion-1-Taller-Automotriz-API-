@@ -1,0 +1,90 @@
+/* Documentos legales de Oficial de Registros: lectura cómoda en celular y
+   computador, e impresión limpia. Sin dependencias externas. */
+@font-face {
+    font-family: "Plus Jakarta Sans";
+    font-style: normal;
+    font-weight: 200 800;
+    font-display: swap;
+    src: url("../fonts/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2");
+}
+
+:root {
+    --tinta: #1E1B4B;
+    --tinta-2: #3F3A66;
+    --tinta-3: #6B6790;
+    --marca: #7030EF;
+    --marca-fuerte: #5B1FD6;
+    --fondo: #FBFAFF;
+    --linea: #E6E0F7;
+    --pendiente: #FFF3BF;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+    margin: 0; background: var(--fondo); color: var(--tinta);
+    font: 400 16px/1.65 "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.barra {
+    position: sticky; top: 0; z-index: 2;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 20px; background: rgba(251, 250, 255, 0.94);
+    border-bottom: 1px solid var(--linea);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+.barra img { height: 26px; width: auto; display: block; }
+.barra a.volver { color: var(--tinta-2); font-size: 14px; font-weight: 600; text-decoration: none; }
+.barra a.volver:hover { color: var(--tinta); text-decoration: underline; }
+
+main { max-width: 760px; margin: 0 auto; padding: 36px 20px 64px; }
+h1 { margin: 0 0 8px; font-size: clamp(1.75rem, 5vw, 2.25rem); font-weight: 800; letter-spacing: -0.025em; line-height: 1.15; }
+.meta { margin: 0 0 24px; color: var(--tinta-3); font-size: 14px; }
+.resumen {
+    margin: 0 0 28px; padding: 16px 18px; border-radius: 14px;
+    background: #F3EEFF; border: 1px solid var(--linea); color: var(--tinta-2);
+}
+.resumen p { margin: 0; }
+.resumen p + p { margin-top: 8px; }
+
+nav.indice { margin: 0 0 32px; padding: 16px 18px; border: 1px solid var(--linea); border-radius: 14px; background: #fff; }
+nav.indice b { display: block; margin-bottom: 6px; font-size: 14px; }
+nav.indice ol { margin: 0; padding-left: 20px; columns: 2 220px; column-gap: 28px; font-size: 14px; }
+nav.indice a { color: var(--marca-fuerte); text-decoration: none; }
+nav.indice a:hover { text-decoration: underline; }
+
+h2 { margin: 40px 0 10px; font-size: 1.25rem; font-weight: 750; letter-spacing: -0.015em; scroll-margin-top: 72px; }
+h3 { margin: 22px 0 6px; font-size: 1.0625rem; font-weight: 700; }
+p, li { color: var(--tinta-2); }
+p { margin: 0 0 12px; }
+ul, ol { margin: 0 0 14px; padding-left: 22px; }
+li + li { margin-top: 4px; }
+a { color: var(--marca-fuerte); }
+strong { color: var(--tinta); }
+
+.tabla { width: 100%; overflow-x: auto; margin: 6px 0 18px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; background: #fff; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border: 1px solid var(--linea); }
+th { background: #F3EEFF; color: var(--tinta); font-weight: 700; }
+td code, p code { font-size: 13px; background: #F3EEFF; padding: 1px 5px; border-radius: 5px; }
+
+/* Datos que el titular todavía debe completar */
+mark.pendiente { background: var(--pendiente); color: #5C4400; padding: 0 4px; border-radius: 4px; font-weight: 600; }
+
+footer {
+    max-width: 760px; margin: 0 auto; padding: 24px 20px 40px;
+    border-top: 1px solid var(--linea); font-size: 14px; color: var(--tinta-3);
+}
+footer nav { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 10px; }
+footer a { color: var(--tinta-2); text-decoration: none; font-weight: 600; }
+footer a[aria-current="page"] { color: var(--marca-fuerte); }
+footer a:hover { text-decoration: underline; }
+
+@media print {
+    .barra, nav.indice, footer nav { display: none; }
+    body { background: #fff; font-size: 11pt; }
+    main { padding: 0; max-width: none; }
+    h2 { break-after: avoid; }
+    a { color: inherit; }
+}

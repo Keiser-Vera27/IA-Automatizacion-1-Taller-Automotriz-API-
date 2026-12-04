@@ -6,9 +6,10 @@ globales. Ahora cada archivo es un módulo con una sola responsabilidad:
 | Archivo | Responsabilidad |
 |---|---|
 | `main.js` | Punto de entrada: expone al HTML sus botones y arranca los eventos |
-| `utilidades.js` | Funciones pequeñas compartidas (fechas) |
+| `utilidades.js` | Funciones pequeñas compartidas (fechas, valor SIN_CEDULA) |
 | `tema-y-movimiento.js` | Modo claro/oscuro y utilidades de animación |
 | `sesion-y-modulos.js` | Iniciar/cerrar sesión, datos del taller, módulos del plan, refresco al volver a la pestaña |
+| `legal.js` | Pantalla de aceptación de Términos y Privacidad (dos casillas) antes de entrar a la app |
 | `cierre-ordenes.js` | Resumen de trabajos, confirmar cierre y reabrir órdenes |
 | `modal-aviso.js` | Ventana de aviso reutilizable (`mostrarModal`) |
 | `datos-faltantes.js` | Ventana para completar los datos que faltan en una orden |

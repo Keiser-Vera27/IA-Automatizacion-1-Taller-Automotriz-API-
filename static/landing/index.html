@@ -35,9 +35,8 @@
     "areaServed": "EC"
   }
   </script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Inter servida desde este servidor (antes Google Fonts): la visita no envía la IP a terceros -->
+  <link rel="preload" href="/web/vendor/fuentes/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/landing/css/tokens.css" />
   <link rel="stylesheet" href="/landing/css/base.css" />
   <link rel="stylesheet" href="/landing/css/components.css" />
@@ -514,6 +513,10 @@
       </div>
       <nav class="footer-links" aria-label="Enlaces del pie">
         <a href="/web/">Entrar al sistema</a>
+        <a href="/web/legal/terminos.html">Términos y condiciones</a>
+        <a href="/web/legal/privacidad.html">Privacidad</a>
+        <a href="/web/legal/cookies.html">Cookies</a>
+        <a href="/web/legal/reembolsos.html">Reembolsos</a>
       </nav>
       <p class="footer-copy">
         © 2026 Oficial de Registros. Gestión inteligente para talleres automotrices.

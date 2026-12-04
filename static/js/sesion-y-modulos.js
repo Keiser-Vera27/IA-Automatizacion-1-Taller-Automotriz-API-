@@ -10,6 +10,7 @@ import { enviarReporte } from './cierre-ordenes.js';
 import { cargarRankingAnual } from './comisiones.js';
 import { revisarAvisosCotizacion } from './cotizaciones.js';
 import { cargarCuadreCaja, detenerActualizacionCuadre, iniciarActualizacionCuadre, reiniciarHistorialCaja } from './cuadre-caja.js';
+import { asegurarAceptacionLegal } from './legal.js';
 import { cargarVehiculosPendientes, filtroEstadoActual, ponerTexto, reiniciarPanelVehiculos } from './panel-vehiculos.js';
 import { actualizarIconoTema } from './tema-y-movimiento.js';
 import { reiniciarBusquedaVehiculos } from './vehiculos-clientes.js';
@@ -101,6 +102,21 @@ export function alternarVerClave(forzarOculta = false) {
     boton.setAttribute('aria-label', mostrar ? 'Ocultar contraseña' : 'Mostrar contraseña');
 }
 
+// Entrada a la app (después del login o al recargar con sesión): primero la
+// aceptación de Términos y Privacidad; si la persona elige "Salir", se cierra la sesión.
+async function entrarALaApp(token) {
+    const puedeEntrar = await asegurarAceptacionLegal(token);
+    if (!puedeEntrar) { cerrarSesion(); return; }
+    document.getElementById("login-container").style.display = "none";
+    document.getElementById("app-container").style.display = "block";
+    actualizarSaludo();
+    cargarVehiculosPendientes();
+    cargarBienvenidaTaller();
+    iniciarActualizacionCuadre();   // cuadre de caja siempre visible y en vivo
+    // Ranking un poco después (carga segura en celulares; espera a saber si el plan lo incluye)
+    setTimeout(() => { cargarRankingAnual(); }, 300);
+}
+
 // Función de Login
 export async function iniciarSesion() {
     const email = document.getElementById("email_login").value;
@@ -137,13 +153,7 @@ export async function iniciarSesion() {
 
         if (data.status === "success") {
             localStorage.setItem("taller_token", data.token);
-            document.getElementById("login-container").style.display = "none";
-            document.getElementById("app-container").style.display = "block";
-            actualizarSaludo();
-            cargarVehiculosPendientes();
-            cargarBienvenidaTaller();
-            iniciarActualizacionCuadre();   // cuadre de caja siempre visible y en vivo
-            cargarRankingAnual();           // espera a saber si el plan lo incluye
+            await entrarALaApp(data.token);
         } else {
             msgError.innerText = data.mensaje;
             msgError.style.display = "block";
@@ -207,19 +217,8 @@ export function iniciar() {
 
         const token = localStorage.getItem("taller_token");
         if (token) {
-            document.getElementById("login-container").style.display = "none";
-            document.getElementById("app-container").style.display = "block";
-        
-            // Al ejecutarse estas funciones, si el token expiró, la app se cerrará sola
-            actualizarSaludo();
-            cargarVehiculosPendientes();
-            cargarBienvenidaTaller();
-            iniciarActualizacionCuadre();   // cuadre de caja siempre visible y en vivo
-        
-            // Carga segura del ranking para móviles
-            setTimeout(() => {
-                cargarRankingAnual();
-            }, 300);
+            // Si el token expiró, las primeras consultas cierran la sesión solas
+            entrarALaApp(token);
         }
 
         const emailInput = document.getElementById("email_login");
