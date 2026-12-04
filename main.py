@@ -168,12 +168,15 @@ app.mount("/web", StaticFiles(directory="static", html=True), name="static")
 # botones "Iniciar sesión" y "Entrar al sistema" llevan a la app en /web/.
 # El servidor completa en el HTML:
 #   {{URL_PUBLICA}}          dirección pública (variable URL_PUBLICA o la de Render)
-#   {{WHATSAPP_DEMO_URL}}    link de WhatsApp para pedir una demo (variable
-#                            WHATSAPP_DEMO: solo dígitos con código de país,
-#                            ej. 5939XXXXXXXX). Sin la variable, el botón se oculta.
+#   {{WHATSAPP_DEMO_URL}}    link de WhatsApp de ventas para pedir una demo. Por
+#                            defecto el número de Keiser (0997722244, Ecuador ->
+#                            593997722244); se puede cambiar con la variable
+#                            WHATSAPP_DEMO (solo dígitos con código de país).
+#                            Si queda vacío, el botón se oculta.
 app.mount("/landing", StaticFiles(directory="static/landing"), name="landing")
 LANDING_HTML = Path(__file__).resolve().parent / "static" / "landing" / "index.html"
 MENSAJE_DEMO = "Hola, quiero conocer Oficial de Registros para mi taller"
+WHATSAPP_DEMO_POR_DEFECTO = "593997722244"   # 0997722244 (Ecuador) en formato internacional, sin el 0 inicial
 
 
 @app.get("/", include_in_schema=False)
@@ -181,7 +184,7 @@ def pagina_publica(request: Request):
     """Landing de Oficial de Registros, con la dirección pública y el WhatsApp de ventas."""
     from urllib.parse import quote
     html = LANDING_HTML.read_text(encoding="utf-8")
-    numero = re.sub(r"\D", "", os.getenv("WHATSAPP_DEMO", ""))
+    numero = re.sub(r"\D", "", os.getenv("WHATSAPP_DEMO", WHATSAPP_DEMO_POR_DEFECTO))
     html = html.replace("{{URL_PUBLICA}}", url_publica(request))
     html = html.replace("{{WHATSAPP_DEMO_URL}}", f"https://wa.me/{numero}?text={quote(MENSAJE_DEMO)}" if numero else "#cta-final")
     html = html.replace("{{WHATSAPP_DEMO_OCULTO}}", "" if numero else "hidden")
