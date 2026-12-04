@@ -36,3 +36,7 @@ ORIGENES_PERMITIDOS = [o.strip() for o in os.getenv("ORIGENES_PERMITIDOS", "").s
 # código de país. Por defecto el número de Keiser (0997722244, Ecuador -> 593997722244).
 # Vacío = el botón no se muestra.
 WHATSAPP_DEMO = "".join(c for c in os.getenv("WHATSAPP_DEMO", "593997722244") if c.isdigit())
+
+# Código de verificación de Google Search Console (método "Etiqueta HTML"): solo el valor
+# de content="...". Vacío = no se agrega la etiqueta.
+GOOGLE_SITE_VERIFICATION = os.getenv("GOOGLE_SITE_VERIFICATION", "").strip()
