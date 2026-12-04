@@ -29,11 +29,11 @@ El registro se hace conversando, no llenando formularios: un asistente (Geor IA)
 
 ## Capabilities and Constraints
 
-- App principal (`static/index.html` + `script.js`): login, chat con Geor IA, vehículos y clientes, dashboard analítico y cuadre de caja, catálogo de servicios, garantías, inventario, cotizaciones.
+- App principal (`static/index.html` + `static/js/`, un archivo por área): login, chat con Geor IA, vehículos y clientes, dashboard analítico y cuadre de caja, catálogo de servicios, garantías, inventario, cotizaciones.
 - Panel de control (`static/admin.html`): talleres, usuarios, planes y módulos por taller, ficha 360.
 - Cotización pública (`static/cotizacion.html`): página autocontenida, sin sesión, para el cliente.
 - Módulos se activan o desactivan por taller según su plan (`data-modulo`); la interfaz debe ocultar lo que el plan no incluye.
-- Stack: backend FastAPI en Render, Supabase (Postgres), frontend HTML/CSS/JS vanilla servido en `/web`. El rediseño mantiene ese stack y no reescribe la lógica de `script.js`.
+- Stack: backend FastAPI en Render, Supabase (Postgres), frontend HTML/CSS/JS vanilla servido en `/web`. El rediseño mantiene ese stack y no reescribe la lógica de la app (ahora en `static/js/`).
 - Ciertos datos son obligatorios solo al cerrar una orden, no al ingresar el vehículo (al ingreso: nombre y apellido del cliente, modelo, placa y motivo).
 
 ## Brand Commitments

@@ -1,0 +1,346 @@
+{
+ "modal.js": {
+  "declarados": [
+   "ICONOS_MODAL",
+   "TITULOS_AVISO",
+   "accionModalCallback",
+   "elModal",
+   "prepararModal",
+   "focoAntesDelModal",
+   "mostrarModalPreparado",
+   "mostrarAviso",
+   "showToast",
+   "abrirModal",
+   "confirmarAccion",
+   "cerrarModal",
+   "retenerFocoEnModal"
+  ],
+  "imports": {
+   "navegacion.js": [
+    "toggleMenu"
+   ]
+  }
+ },
+ "tema.js": {
+  "declarados": [
+   "ICONO_LUNA",
+   "ICONO_SOL",
+   "prefiereMenosMovimiento",
+   "alternarTema",
+   "actualizarIconoTema"
+  ],
+  "imports": {
+   "modal.js": [
+    "elModal"
+   ]
+  }
+ },
+ "navegacion.js": {
+  "declarados": [
+   "toggleMenu",
+   "reanimar",
+   "cambiarSeccion"
+  ],
+  "imports": {
+   "modal.js": [
+    "elModal"
+   ],
+   "tema.js": [
+    "prefiereMenosMovimiento"
+   ],
+   "resumen.js": [
+    "cargarResumen"
+   ],
+   "talleres.js": [
+    "abrirFicha360",
+    "cargarTalleres",
+    "cerrarVista360",
+    "fichaPendiente",
+    "tallerAbierto"
+   ],
+   "planes.js": [
+    "cargarVistaPlanes"
+   ],
+   "monitor-ia.js": [
+    "cargarColaIA"
+   ]
+  }
+ },
+ "sesion.js": {
+  "declarados": [
+   "alternarVerClave",
+   "loginAdmin",
+   "verificarAcceso",
+   "cerrarSesionAdmin"
+  ],
+  "imports": {
+   "modal.js": [
+    "elModal"
+   ],
+   "tema.js": [
+    "actualizarIconoTema"
+   ],
+   "planes-datos.js": [
+    "cargarPlanes",
+    "llenarSelectPlanes"
+   ],
+   "resumen.js": [
+    "cargarDashboard"
+   ],
+   "navegacion.js": [
+    "cambiarSeccion"
+   ]
+  }
+ },
+ "resumen.js": {
+  "declarados": [
+   "periodoIngresos",
+   "ultimoResumen",
+   "MIGRACION_PAGOS",
+   "COLORES_PLAN",
+   "colorPorPlan",
+   "dinero",
+   "MESES_CORTOS",
+   "fechaCorta",
+   "PALABRAS_VACIAS",
+   "iniciales",
+   "hoyISO",
+   "haceCuanto",
+   "cargarResumen",
+   "elegirPeriodoIngresos",
+   "pintarResumen",
+   "minigrafico",
+   "pintarAnillos",
+   "alertasSistema",
+   "cargarDashboard",
+   "pintarAlertas",
+   "abrirMenuTaller",
+   "cerrarMenuTaller",
+   "irARegistrarTaller"
+  ],
+  "imports": {
+   "modal.js": [
+    "elModal"
+   ],
+   "planes-datos.js": [
+    "cabeceraAdmin",
+    "esc"
+   ],
+   "talleres.js": [
+    "modalNuevoTaller"
+   ]
+  }
+ },
+ "pagos.js": {
+  "declarados": [
+   "METODOS_PAGO",
+   "MESES_PERIODO",
+   "talleresParaPago",
+   "calcularCubreHasta",
+   "obtenerTalleresParaPago",
+   "precioDe",
+   "modalRegistrarPago",
+   "actualizarFormularioPago",
+   "guardarPago",
+   "modalActualizarPago"
+  ],
+  "imports": {
+   "resumen.js": [
+    "cargarResumen",
+    "dinero",
+    "fechaCorta",
+    "hoyISO",
+    "ultimoResumen"
+   ],
+   "planes-datos.js": [
+    "cabeceraAdmin",
+    "esc",
+    "planesCache"
+   ],
+   "modal.js": [
+    "abrirModal",
+    "elModal",
+    "mostrarAviso",
+    "showToast"
+   ],
+   "talleres.js": [
+    "cargarTalleres"
+   ]
+  }
+ },
+ "talleres.js": {
+  "declarados": [
+   "talleresCache",
+   "filtroTalleres",
+   "tallerAbierto",
+   "fichaPendiente",
+   "DIAS_POR_VENCER",
+   "diasHasta",
+   "cargarTalleres",
+   "filtrarTalleres",
+   "cumpleFiltro",
+   "pintarListaTalleres",
+   "marcarTallerActivo",
+   "modalNuevoTaller",
+   "crearTaller",
+   "modalAgregarUsuario",
+   "suspender",
+   "reactivar",
+   "cambiarEstadoTaller",
+   "abrirFicha360",
+   "cerrarVista360",
+   "NOMBRE_METODO",
+   "renderizarFicha360",
+   "abrirMonitorIA"
+  ],
+  "imports": {
+   "modal.js": [
+    "abrirModal",
+    "confirmarAccion",
+    "elModal",
+    "mostrarAviso",
+    "showToast"
+   ],
+   "planes-datos.js": [
+    "cabeceraAdmin",
+    "esc",
+    "nombrePlan",
+    "planesCache"
+   ],
+   "resumen.js": [
+    "cargarDashboard",
+    "dinero",
+    "fechaCorta",
+    "haceCuanto",
+    "iniciales",
+    "minigrafico",
+    "ultimoResumen"
+   ],
+   "navegacion.js": [
+    "cambiarSeccion",
+    "reanimar"
+   ],
+   "pagos.js": [
+    "precioDe"
+   ]
+  }
+ },
+ "monitor-ia.js": {
+  "declarados": [
+   "filtroCola",
+   "explicarEstado",
+   "fechaCola",
+   "filtrarCola",
+   "cargarColaIA",
+   "reprocesarMensaje"
+  ],
+  "imports": {
+   "resumen.js": [
+    "MESES_CORTOS",
+    "cargarDashboard",
+    "iniciales"
+   ],
+   "modal.js": [
+    "confirmarAccion",
+    "elModal",
+    "mostrarAviso"
+   ],
+   "planes-datos.js": [
+    "cabeceraAdmin",
+    "esc"
+   ]
+  }
+ },
+ "planes-datos.js": {
+  "declarados": [
+   "planesCache",
+   "catalogoModulos",
+   "esc",
+   "cabeceraAdmin",
+   "nombrePlan",
+   "nombreModulo",
+   "cargarPlanes",
+   "llenarSelectPlanes"
+  ],
+  "imports": {}
+ },
+ "modulos-taller.js": {
+  "declarados": [
+   "TEXTO_ACCION",
+   "modalModulos",
+   "ajustarFilaModulo",
+   "refrescarEtiquetasPlan",
+   "guardarModulos",
+   "formatearFecha"
+  ],
+  "imports": {
+   "planes-datos.js": [
+    "cabeceraAdmin",
+    "catalogoModulos",
+    "esc",
+    "nombreModulo"
+   ],
+   "modal.js": [
+    "abrirModal",
+    "elModal",
+    "mostrarAviso",
+    "showToast"
+   ],
+   "resumen.js": [
+    "MESES_CORTOS",
+    "cargarDashboard",
+    "hoyISO"
+   ],
+   "talleres.js": [
+    "abrirFicha360",
+    "cargarTalleres",
+    "tallerAbierto"
+   ]
+  }
+ },
+ "planes.js": {
+  "declarados": [
+   "abrirPlanes",
+   "estadisticasPlanes",
+   "cargarVistaPlanes",
+   "leerPlan",
+   "cambioEnPlan",
+   "actualizarCardPlan",
+   "descartarPlan",
+   "ajustarDependencias",
+   "guardarPlan"
+  ],
+  "imports": {
+   "navegacion.js": [
+    "cambiarSeccion"
+   ],
+   "resumen.js": [
+    "dinero",
+    "ultimoResumen"
+   ],
+   "planes-datos.js": [
+    "cabeceraAdmin",
+    "cargarPlanes",
+    "catalogoModulos",
+    "esc",
+    "llenarSelectPlanes",
+    "nombreModulo",
+    "planesCache"
+   ],
+   "modal.js": [
+    "cerrarModal",
+    "confirmarAccion",
+    "elModal",
+    "mostrarAviso"
+   ]
+  }
+ },
+ "inicio.js": {
+  "declarados": [],
+  "imports": {
+   "sesion.js": [
+    "verificarAcceso"
+   ]
+  }
+ }
+}

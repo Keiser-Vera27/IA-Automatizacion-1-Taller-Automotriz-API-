@@ -639,7 +639,9 @@
     </div> <!-- Cierra #plantilla-orden -->
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <script src="script.js?v=1023"></script>
+    <!-- Lógica en módulos de JavaScript (static/js/): cada archivo importa lo que
+         usa y exporta solo lo necesario. main.js expone al HTML sus botones. -->
+    <script type="module" src="js/main.js?v=1026"></script>
     <!-- MODAL DE AVISO (centro de pantalla, con botón OK). Reutilizable: mostrarModal({...}) -->
     <div id="modal-aviso" class="modal-overlay" aria-hidden="true">
         <div class="modal-caja" role="alertdialog" aria-modal="true" aria-labelledby="modal-titulo" aria-describedby="modal-mensaje">
