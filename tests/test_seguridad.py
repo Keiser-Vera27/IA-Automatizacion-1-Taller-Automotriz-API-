@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 import main
 from backend.repositorios import talleres as repo_talleres
 from backend.repositorios import usuarios as repo_usuarios
+from backend.servicios import legal as servicio_legal
 from backend.servicios import modulos as servicio_modulos
 from backend.servicios.inventario import texto_seguro_para_excel
 
@@ -78,10 +79,11 @@ def test_toda_ruta_privada_exige_sesion(metodo, ruta):
 @pytest.fixture
 def usuario(monkeypatch):
     """Simula el usuario dueño del token (sin llamar a Supabase)."""
-    def configurar(rol="jefe", taller_id="t1", email="jefe@taller.com"):
+    def configurar(rol="jefe", taller_id="t1", email="jefe@taller.com", acepto_legales=True):
         meta = {"rol": rol, **({"taller_id": taller_id} if taller_id else {})}
         monkeypatch.setattr(repo_usuarios, "obtener_usuario",
-                            lambda token: SimpleNamespace(app_metadata=meta, email=email))
+                            lambda token: SimpleNamespace(id="u1", app_metadata=meta, email=email))
+        monkeypatch.setattr(servicio_legal, "esta_al_dia", lambda uid: acepto_legales)
         monkeypatch.setattr(repo_usuarios, "cliente_del_usuario", lambda token: object())
         monkeypatch.setattr(repo_talleres, "estado_suscripcion",
                             lambda t: [{"estado_pago": "activo", "fecha_vencimiento": "2099-01-01"}])
@@ -108,6 +110,19 @@ def test_suscripcion_vencida_bloquea(usuario, monkeypatch):
     monkeypatch.setattr(repo_talleres, "estado_suscripcion",
                         lambda t: [{"estado_pago": "activo", "fecha_vencimiento": "2020-01-01"}])
     assert cliente.get("/mi-taller", headers={"Authorization": "Bearer x"}).status_code == 402
+
+
+def test_sin_aceptar_terminos_no_hay_datos(usuario):
+    """Términos y Privacidad sin aceptar: la API no entrega datos (428)."""
+    usuario(acepto_legales=False)
+    assert cliente.get("/mi-taller", headers={"Authorization": "Bearer x"}).status_code == 428
+
+
+def test_la_pantalla_de_aceptacion_funciona_antes_de_aceptar(usuario, monkeypatch):
+    usuario(acepto_legales=False)
+    monkeypatch.setattr(servicio_legal, "pendientes", lambda uid: ["terminos", "privacidad"])
+    r = cliente.get("/legal/estado", headers={"Authorization": "Bearer x"})
+    assert r.status_code == 200 and r.json()["pendientes"] == ["terminos", "privacidad"]
 
 
 def test_encabezados_de_seguridad():

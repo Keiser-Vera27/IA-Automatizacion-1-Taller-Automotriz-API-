@@ -20,11 +20,13 @@
             document.documentElement.setAttribute("data-theme", tema);
         })();
     </script>
-    <link rel="stylesheet" href="style.css?v=32">
+    <link rel="stylesheet" href="style.css?v=33">
     <!-- Librería para renderizar Markdown (negritas, listas y tablas de Geor IA) -->
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- Librerías servidas desde este mismo servidor (static/vendor/): el navegador del
+         usuario no contacta a ningún tercero. Licencias en static/vendor/licencias/ -->
+    <script src="vendor/marked-18.4.0.umd.js"></script>
     <!-- Librería para Gráficos (Dashboard) -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="vendor/chart-4.6.2.umd.min.js"></script>
 </head>
 <body>
 
@@ -83,6 +85,12 @@
                     <p id="login_error" role="alert"></p>
                     <!-- Vuelta a la página pública (landing en la raíz del dominio) -->
                     <a class="login-volver" href="/">Conoce Oficial de Registros</a>
+                    <nav class="login-legal" aria-label="Documentos legales">
+                        <a href="legal/terminos.html" target="_blank" rel="noopener">Términos</a>
+                        <a href="legal/privacidad.html" target="_blank" rel="noopener">Privacidad</a>
+                        <a href="legal/cookies.html" target="_blank" rel="noopener">Cookies</a>
+                        <a href="legal/reembolsos.html" target="_blank" rel="noopener">Reembolsos</a>
+                    </nav>
                 </div>
             </main>
 
@@ -642,7 +650,7 @@
 
     </div> <!-- Cierra #plantilla-orden -->
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="vendor/html2canvas-1.4.1.min.js"></script>
     <!-- Lógica en módulos de JavaScript (static/js/): cada archivo importa lo que
          usa y exporta solo lo necesario. main.js expone al HTML sus botones. -->
     <script type="module" src="js/main.js?v=1026"></script>

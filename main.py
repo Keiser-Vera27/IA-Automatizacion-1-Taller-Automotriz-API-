@@ -26,6 +26,7 @@ from backend.api import (
     auth,
     cotizaciones,
     inventario,
+    legal,
     mensajes,
     ordenes,
     publico,
@@ -74,7 +75,7 @@ app.mount("/web", StaticFiles(directory="static", html=True), name="static")
 app.mount("/landing", StaticFiles(directory="static/landing"), name="landing")
 
 # Rutas por área del negocio (el orden se conserva del archivo original).
-for modulo in (auth, admin, mensajes, taller, reportes, ordenes, vehiculos,
+for modulo in (auth, legal, admin, mensajes, taller, reportes, ordenes, vehiculos,
                cotizaciones, inventario, servicios, publico):
     app.include_router(modulo.router)
 

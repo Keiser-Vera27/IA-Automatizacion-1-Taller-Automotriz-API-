@@ -11,7 +11,8 @@ STATIC = pathlib.Path(__file__).resolve().parent.parent / "static"
 def test_cada_pagina_carga_solo_su_modulo_de_entrada():
     for html, carpeta in (("index.html", "js"), ("admin.html", "admin")):
         texto = (STATIC / html).read_text(encoding="utf-8")
-        propios = re.findall(r'<script[^>]*src="(?!https?:)([^"]+)"', texto)
+        # Las librerías de terceros servidas localmente (static/vendor/) no cuentan
+        propios = re.findall(r'<script[^>]*src="(?!https?:|vendor/)([^"]+)"', texto)
         assert len(propios) == 1 and propios[0].startswith(f"{carpeta}/main.js"), propios
         assert 'type="module"' in texto
 

@@ -221,6 +221,8 @@
         .total-aprobado { margin-top: 12px; }
 
         .pie { text-align: center; color: var(--tinta-3); font-size: 13px; margin-top: 32px; }
+        .pie-legal { margin-top: 8px; font-size: 12px; line-height: 1.5; }
+        .pie-legal a { color: inherit; text-decoration: underline; }
         .cargando { display: grid; place-items: center; min-height: 60dvh; color: var(--tinta-3); }
 
         @media (min-width: 640px) { main { padding-top: 36px; } .saludo { font-size: 1.7rem; } }
@@ -294,7 +296,10 @@
         document.getElementById('contenido').innerHTML = `${cot ? cabecera() : ''}
             <div class="vidrio estado"><span class="icono-grande ${tipo}">${tipo === 'ok' ? ICONO_OK : ICONO_AVISO}</span>
                 <h2>${titulo}</h2><p>${texto}</p></div>${extra}
-            <p class="pie">Cotización enviada por ${esc(cot ? cot.taller : 'el taller')}</p>`;
+            <p class="pie">Cotización enviada por ${esc(cot ? cot.taller : 'el taller')}</p>
+            <p class="pie pie-legal">El taller usa tus datos solo para esta cotización y tu orden de trabajo, con
+               Oficial de Registros como proveedor del sistema.
+               <a href="/web/legal/privacidad.html" target="_blank" rel="noopener">Política de privacidad</a></p>`;
     }
 
     function resumenRespondida() {
@@ -374,7 +379,10 @@
 
             <label class="titulo" for="comentario">Comentario para el taller (opcional)</label>
             <textarea id="comentario" maxlength="500" placeholder="Ej. Lo de la suspensión lo hago el próximo mes"></textarea>
-            <p class="pie">Cotización enviada por ${esc(cot.taller)}</p>`;
+            <p class="pie">Cotización enviada por ${esc(cot.taller)}</p>
+            <p class="pie pie-legal">El taller usa tus datos solo para esta cotización y tu orden de trabajo, con
+               Oficial de Registros como proveedor del sistema.
+               <a href="/web/legal/privacidad.html" target="_blank" rel="noopener">Política de privacidad</a></p>`;
         document.getElementById('barra').hidden = false;
         document.getElementById('total-general').textContent = dinero(cot.total);
         actualizarBarra();
