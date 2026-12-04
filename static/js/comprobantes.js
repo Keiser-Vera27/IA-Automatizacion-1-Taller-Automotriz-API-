@@ -6,6 +6,7 @@
 // ==============================================================================
 
 import { escaparHTML } from './modal-aviso.js';
+import { SIN_CEDULA } from './utilidades.js';
 
 /// ==============================================================================
 // FUNCIÓN MAESTRA PARA LLENAR LA PLANTILLA (Evita código duplicado)
@@ -30,7 +31,8 @@ function llenarPlantillaOrden(datos) {
     // CORRECCIÓN CÉDULA: Conversión segura a String para evitar errores con trim()
     const rawCedula = datos.cedula || datos.cedula_cliente || datos.identificacion || '';
     const cedulaLimpia = String(rawCedula).trim();
-    document.getElementById('orden-cedula').innerText = (cedulaLimpia !== '' && cedulaLimpia !== 'null' && cedulaLimpia !== 'undefined') ? cedulaLimpia : 'No registrada';
+    document.getElementById('orden-cedula').innerText = cedulaLimpia === SIN_CEDULA ? 'No proporcionada'
+        : (cedulaLimpia !== '' && cedulaLimpia !== 'null' && cedulaLimpia !== 'undefined') ? cedulaLimpia : 'No registrada';
     
     document.getElementById('orden-telefono').innerText = datos.telefono || 'No registrado';
     const elKm = document.getElementById('orden-kilometraje');

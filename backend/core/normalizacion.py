@@ -33,28 +33,82 @@ def normalizar_telefono_ec(telefono) -> tuple[str, bool]:
         return digitos, True
     return str(telefono or "").strip(), False
 
+# Valor que se guarda cuando el cliente no quiso dar su cédula (casilla del
+# cierre de orden). Así el campo no queda vacío y se distingue de "olvidado".
+SIN_CEDULA = "0000000000"
+
+
+def es_sin_cedula(valor) -> bool:
+    """True si el valor es la marca de 'cliente no quiso dar cédula'."""
+    return re.sub(r"[\s.\-]", "", str(valor or "")) == SIN_CEDULA
+
+
+def _provincia_valida(texto: str) -> bool:
+    """Dos primeros dígitos: provincia 01-24, o 30 (ecuatorianos registrados en el exterior)."""
+    provincia = int(texto[:2])
+    return 1 <= provincia <= 24 or provincia == 30
+
+
+def _cedula_valida(texto: str) -> str:
+    """Cédula de 10 dígitos: provincia, 3.er dígito 0-5 y dígito verificador módulo 10.
+    Devuelve el mensaje de error ('' si es válida)."""
+    if not _provincia_valida(texto):
+        return f"cédula no válida: empieza con {texto[:2]} y los dos primeros dígitos deben ser la provincia (01 a 24 o 30)"
+    if int(texto[2]) >= 6:
+        return "cédula no válida: el tercer dígito de una cédula va de 0 a 5"
+    suma = 0
+    for i, coef in enumerate([2, 1, 2, 1, 2, 1, 2, 1, 2]):
+        prod = int(texto[i]) * coef
+        suma += prod - 9 if prod > 9 else prod
+    verificador = (10 - suma % 10) % 10
+    return "" if verificador == int(texto[9]) else "cédula no válida (el último dígito no coincide; revisa los dígitos)"
+
+
+def _ruc_valido(texto: str) -> str:
+    """RUC de 13 dígitos según el SRI. Devuelve el mensaje de error ('' si es válido).
+    - Persona natural (3.er dígito 0-5): los 10 primeros son su cédula + establecimiento (001...).
+    - Sociedad pública (3.er dígito 6): establecimiento de 4 dígitos (0001...).
+    - Sociedad privada / extranjeros (3.er dígito 9): establecimiento de 3 dígitos (001...).
+    En sociedades NO se exige el dígito verificador módulo 11: el SRI emite RUC
+    reales que no lo cumplen, y rechazarlos impediría cerrar órdenes legítimas."""
+    if not _provincia_valida(texto):
+        return f"RUC no válido: empieza con {texto[:2]} y los dos primeros dígitos deben ser la provincia (01 a 24 o 30)"
+    tercero = int(texto[2])
+    if tercero <= 5:
+        if texto[10:] == "000":
+            return "RUC no válido: los 3 últimos dígitos (establecimiento) no pueden ser 000; suelen ser 001"
+        error = _cedula_valida(texto[:10])
+        return f"RUC de persona natural no válido: sus 10 primeros dígitos no son una cédula válida" if error else ""
+    if tercero == 6:
+        return "RUC no válido: los 4 últimos dígitos no pueden ser 0000" if texto[9:] == "0000" else ""
+    if tercero == 9:
+        return "RUC no válido: los 3 últimos dígitos (establecimiento) no pueden ser 000; suelen ser 001" if texto[10:] == "000" else ""
+    return "RUC no válido: el tercer dígito debe ser 0-5 (persona natural), 6 (sector público) o 9 (sociedad)"
+
+
 def validar_identificacion_ec(valor) -> tuple[str, str]:
-    """Cédula (10 dígitos, con dígito verificador) o RUC (13 dígitos).
-    Pasaportes de extranjeros (letras y números) se aceptan tal cual.
+    """Cédula (10 dígitos) o RUC (13 dígitos) ecuatorianos, con su estructura completa.
+    - Pasaportes de extranjeros (letras y números) se aceptan tal cual.
+    - '0000000000' (SIN_CEDULA) se acepta: es la marca de "cliente no quiso dar cédula".
+    - Si llega con 9 o 12 dígitos (se perdió el 0 inicial, típico de provincias
+      01-09 cuando el número pasó por un campo numérico) y con ese 0 es válido, se corrige.
     Devuelve (valor_limpio, mensaje_error) — mensaje vacío si es válido."""
     texto = re.sub(r"[\s.\-]", "", str(valor or ""))
     if not texto:
         return "", "falta"
     if not texto.isdigit():
         return texto, "" if re.fullmatch(r"[A-Za-z0-9]{5,15}", texto) else "formato no válido"
-    if len(texto) == 13:
+    if texto == SIN_CEDULA:
         return texto, ""
-    if len(texto) != 10:
-        return texto, "debe tener 10 dígitos (cédula) o 13 (RUC)"
-    provincia, tercero = int(texto[:2]), int(texto[2])
-    if not (1 <= provincia <= 24 or provincia == 30) or tercero >= 6:
-        return texto, "cédula no válida"
-    suma = 0
-    for i, coef in enumerate([2, 1, 2, 1, 2, 1, 2, 1, 2]):
-        prod = int(texto[i]) * coef
-        suma += prod - 9 if prod > 9 else prod
-    verificador = (10 - suma % 10) % 10
-    return (texto, "") if verificador == int(texto[9]) else (texto, "cédula no válida (revisa los dígitos)")
+    if len(texto) in (9, 12):
+        completo = "0" + texto
+        if not (_cedula_valida(completo) if len(completo) == 10 else _ruc_valido(completo)):
+            return completo, ""
+    if len(texto) == 10:
+        return texto, _cedula_valida(texto)
+    if len(texto) == 13:
+        return texto, _ruc_valido(texto)
+    return texto, f"tiene {len(texto)} dígitos: la cédula lleva 10 y el RUC 13"
 
 def normalizar_kilometraje(valor) -> int | None:
     """'85.400 km' / '85,400' / '85400' -> 85400. None si no es un kilometraje válido."""

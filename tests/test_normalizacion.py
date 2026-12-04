@@ -40,10 +40,18 @@ def test_telefono_ecuatoriano(entrada, esperado):
 
 @pytest.mark.parametrize("entrada, error", [
     ("1710034065", ""),                       # cédula válida
-    ("1710034060", "cédula no válida (revisa los dígitos)"),
-    ("9910034065", "cédula no válida"),       # provincia 99 no existe
-    ("1790012345001", ""),                    # RUC (13 dígitos)
-    ("12345", "debe tener 10 dígitos (cédula) o 13 (RUC)"),
+    ("1710034060", "cédula no válida (el último dígito no coincide; revisa los dígitos)"),
+    ("9910034065", "cédula no válida: empieza con 99 y los dos primeros dígitos deben ser la provincia (01 a 24 o 30)"),
+    ("1770034065", "cédula no válida: el tercer dígito de una cédula va de 0 a 5"),
+    ("1710034065001", ""),                    # RUC persona natural (cédula + 001)
+    ("1710034060001", "RUC de persona natural no válido: sus 10 primeros dígitos no son una cédula válida"),
+    ("0995696136001", ""),                    # RUC sociedad privada (3.er dígito 9)
+    ("1760001550001", ""),                    # RUC sector público (3.er dígito 6)
+    ("0995696136000", "RUC no válido: los 3 últimos dígitos (establecimiento) no pueden ser 000; suelen ser 001"),
+    ("1790012345001", ""),                    # RUC sociedad: no se exige el módulo 11 (el SRI emite RUC que no lo cumplen)
+    ("09956961361001", "tiene 14 dígitos: la cédula lleva 10 y el RUC 13"),   # un dígito de más
+    ("12345", "tiene 5 dígitos: la cédula lleva 10 y el RUC 13"),
+    ("0000000000", ""),                       # cliente no quiso dar cédula
     ("AB123456", ""),                         # pasaporte
     ("", "falta"),
 ])
@@ -74,3 +82,11 @@ def test_kilometraje(entrada, esperado):
 ])
 def test_metodo_de_pago_para_cuadrar_caja(metodo, banco, esperado):
     assert normalizar_metodo_pago(metodo, banco) == esperado
+
+
+@pytest.mark.parametrize("entrada, esperado", [
+    ("912345675", "0912345675"),              # cédula de Guayas que perdió el 0 inicial
+    ("995696136001", "0995696136001"),        # RUC que perdió el 0 inicial
+])
+def test_identificacion_recupera_cero_inicial(entrada, esperado):
+    assert validar_identificacion_ec(entrada) == (esperado, "")

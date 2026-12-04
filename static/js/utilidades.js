@@ -3,6 +3,10 @@
 // Funciones pequeñas que usan varios archivos de la app.
 // ==============================================================================
 
+// Valor que se guarda cuando el cliente no quiso dar su cédula (casilla del cierre
+// de orden). Es el mismo SIN_CEDULA del backend (core/normalizacion.py).
+export const SIN_CEDULA = '0000000000';
+
 // Fecha local en formato AAAA-MM-DD (sin pasar por UTC)
 export function isoLocal(d) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

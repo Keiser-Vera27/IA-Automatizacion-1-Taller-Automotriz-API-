@@ -12,7 +12,7 @@ import { cargarCuadreCaja, dinero } from './cuadre-caja.js';
 import { cerrarModal, escaparHTML, mostrarModal } from './modal-aviso.js';
 import { cargarVehiculosPendientes, filtroEstadoActual } from './panel-vehiculos.js';
 import { animarCifras } from './tema-y-movimiento.js';
-import { isoLocal } from './utilidades.js';
+import { isoLocal, SIN_CEDULA } from './utilidades.js';
 import { fechaCorta } from './vehiculos-clientes.js';
 
 // ==============================================================================
@@ -372,6 +372,7 @@ export async function confirmarDatosFaltantes(borrador, decisionCierre = null) {
     let completo = true;
 
     formulario.querySelectorAll('input[name], select[name]').forEach(ctrl => {
+        if (ctrl.disabled) return;          // p. ej. la cédula con "Cliente no quiso dar cédula"
         const visible = !ctrl.closest('[hidden]');
         const valor = ctrl.value.trim();
         const aviso = ctrl.closest('.campo-faltante').querySelector('.campo-aviso');
@@ -383,6 +384,8 @@ export async function confirmarDatosFaltantes(borrador, decisionCierre = null) {
         if (visible && (valor || ctrl.dataset.opcional === '1')) datos[ctrl.name] = valor;
     });
     if (!completo) return;
+    // Cliente no quiso dar cédula: se guarda 0000000000 para que el campo no quede vacío
+    if (formulario.querySelector('.check-sin-cedula:checked')) datos.cedula = SIN_CEDULA;
     const precios = leerPreciosEditados();
     if (precios === false) return;
 

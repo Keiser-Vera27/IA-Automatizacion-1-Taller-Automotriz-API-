@@ -143,6 +143,40 @@ def test_cierre_completo_no_pide_nada(sin_historial):
     assert orden["telefono"] == "0991234567" and orden["kilometraje"] == "50000"
 
 
+CIERRE_SIN_CEDULA = {"vehiculo": "ABC1234", "modelo": "Spark", "cliente": "Juan Perez", "motivo": "Ruido",
+                     "etapa": "cierre", "cobro": 30, "trabajos_nuevos": [{"descripcion": "Cambio de aceite", "precio": 30}],
+                     "oficial": "Jordy Perez", "telefono": "0991234567", "kilometraje": "50000", "metodo_pago": "efectivo"}
+
+
+def test_cliente_no_quiso_dar_cedula_permite_cerrar(sin_historial):
+    """Casilla 'Cliente no quiso dar cédula': llega 0000000000 y la orden se cierra."""
+    orden, faltantes, _ = ordenes.validar_orden_trabajo({**CIERRE_SIN_CEDULA, "cedula": "0000000000"},
+                                                        "t1", TECNICOS, "Listo, pagó en efectivo")
+    assert faltantes == [] and orden["cedula"] == "0000000000"
+
+
+def test_sin_cedula_de_una_visita_anterior_se_vuelve_a_pedir(sin_historial, monkeypatch):
+    """La marca heredada de una orden YA cerrada no cuenta: en la nueva visita se pide otra vez."""
+    monkeypatch.setattr(repo_reparaciones, "ultima_de_placa",
+                        lambda t, p: [{"estado": "Terminado", "cedula": "0000000000", "cliente": "Juan Perez"}])
+    _, faltantes, _ = ordenes.validar_orden_trabajo(dict(CIERRE_SIN_CEDULA), "t1", TECNICOS, "Listo, pagó en efectivo")
+    assert [(f["campo"], f["problema"]) for f in faltantes] == [("cedula", "falta")]
+
+
+def test_sin_cedula_de_la_misma_orden_abierta_se_respeta(sin_historial, monkeypatch):
+    """Si se marcó en esta misma orden (sigue abierta, p. ej. reabierta), no se vuelve a pedir."""
+    monkeypatch.setattr(repo_reparaciones, "ultima_de_placa",
+                        lambda t, p: [{"estado": "Pendiente", "cedula": "0000000000", "cliente": "Juan Perez"}])
+    _, faltantes, _ = ordenes.validar_orden_trabajo(dict(CIERRE_SIN_CEDULA), "t1", TECNICOS, "Listo, pagó en efectivo")
+    assert faltantes == []
+
+
+def test_ruc_de_sociedad_permite_cerrar(sin_historial):
+    orden, faltantes, _ = ordenes.validar_orden_trabajo({**CIERRE_SIN_CEDULA, "cedula": "0995696136001"},
+                                                        "t1", TECNICOS, "Listo, pagó en efectivo")
+    assert faltantes == [] and orden["cedula"] == "0995696136001"
+
+
 # ==============================================================================
 # CUADRE DE CAJA Y COMISIONES
 # ==============================================================================

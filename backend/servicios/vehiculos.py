@@ -8,8 +8,10 @@ from datetime import datetime
 from fastapi import HTTPException
 
 from backend.core.normalizacion import (
+    SIN_CEDULA,
     _primero,
     _sin_tildes,
+    es_sin_cedula,
     normalizar_kilometraje,
     normalizar_placa,
     normalizar_telefono_ec,
@@ -54,7 +56,9 @@ def buscar(q: str, taller_id):
     digitos = re.sub(r"\D", "", texto)
     consultas = [("vehiculo", normalizar_placa(texto)), ("cliente", texto)]
     if len(digitos) >= 4:
-        consultas.append(("cedula", digitos))
+        # Solo ceros no busca por cédula: coincidiría con todos los "no quiso dar cédula"
+        if digitos.strip("0"):
+            consultas.append(("cedula", digitos))
         # Teléfono: se buscan los últimos 8 dígitos ("+593 99..." y "099..." coinciden)
         consultas.append(("telefono", digitos[-8:]))
 
@@ -139,7 +143,10 @@ def ficha(placa: str, taller_id):
     # ---- Datos del vehículo y del dueño actual (lo más reciente que se registró)
     vehiculo = {"placa": placa, **{k: _primero(ordenes, k) for k in ("modelo", "color", "anio", "cilindraje", "cilindros")}}
     cliente_actual = _primero(ordenes, "cliente")
-    dueno = {"nombre": cliente_actual, "cedula": _primero(ordenes, "cedula"), "telefono": _primero(ordenes, "telefono")}
+    # La marca "cliente no quiso dar cédula" no tapa una cédula real de otra visita
+    cedula_real = _primero([o for o in ordenes if not es_sin_cedula(o.get("cedula"))], "cedula")
+    dueno = {"nombre": cliente_actual, "cedula": cedula_real or (SIN_CEDULA if any(es_sin_cedula(o.get("cedula")) for o in ordenes) else None),
+             "telefono": _primero(ordenes, "telefono")}
     telefono, valido = normalizar_telefono_ec(dueno["telefono"])
     dueno["whatsapp"] = ("593" + telefono[1:]) if valido and telefono.startswith("09") else None
 

@@ -10,6 +10,7 @@ from backend.core.normalizacion import (
     normalizar_kilometraje,
     normalizar_metodo_pago,
     normalizar_telefono_ec,
+    es_sin_cedula,
     validar_identificacion_ec,
 )
 from backend.core.tiempo import _instante
@@ -154,7 +155,7 @@ def validar_orden_trabajo(d: dict, taller_id, mapa_tecnicos: dict[str, str], tex
     efectivo = _valor_efectivo(d, ultima, pendiente)
     faltantes = []
     if not es_mostrador:
-        faltantes += _revisar_datos_del_vehiculo(d, placa, se_cierra, mapa_tecnicos, efectivo)
+        faltantes += _revisar_datos_del_vehiculo(d, placa, se_cierra, mapa_tecnicos, efectivo, pendiente)
     faltantes += _revisar_cierre(se_cierra, es_mostrador, trabajos_orden, total_orden, efectivo)
 
     # Aviso de garantía: solo al INGRESAR un vehículo (no al cerrar su orden)
@@ -254,7 +255,8 @@ def _faltante(campo, etiqueta, problema="falta", valor="", opcional=False) -> di
     return {"campo": campo, "etiqueta": etiqueta, "problema": problema, "valor": valor, "opcional": opcional}
 
 
-def _revisar_datos_del_vehiculo(d: dict, placa: str, se_cierra: bool, mapa_tecnicos: dict, efectivo) -> list[dict]:
+def _revisar_datos_del_vehiculo(d: dict, placa: str, se_cierra: bool, mapa_tecnicos: dict, efectivo,
+                                pendiente: bool = False) -> list[dict]:
     """Datos obligatorios de la orden (placa, cliente, técnico, teléfono, km,
     cédula...). Normaliza en 'd' los que están bien escritos."""
     faltantes = []
@@ -303,6 +305,12 @@ def _revisar_datos_del_vehiculo(d: dict, placa: str, se_cierra: bool, mapa_tecni
             elif d.get("kilometraje"):
                 d["kilometraje"] = str(km)
         elif campo == "cedula":
+            # "Cliente no quiso dar cédula" (0000000000): vale para la orden en la que
+            # se marcó (este mensaje o la misma orden abierta). Si viene heredado de
+            # una visita anterior ya cerrada, se vuelve a pedir: quizá ahora la da.
+            if es_sin_cedula(valor) and not str(d.get("cedula") or "").strip() and not pendiente:
+                faltantes.append(_faltante(campo, etiqueta))
+                continue
             ced, error = validar_identificacion_ec(valor)
             if error:
                 faltantes.append(_faltante(campo, etiqueta, error, "" if error == "falta" else valor, opcional))

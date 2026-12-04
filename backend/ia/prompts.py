@@ -82,7 +82,7 @@ def construir_prompt_extraccion(taller_id, texto: str, nombres_tecnicos: list[st
           "garantia_dias": "SOLO si el mensaje indica la garantía entregada: en DÍAS (ej. '3 meses de garantía' -> 90, '1 año' -> 365, 'sin garantía' -> 0). Vacío si no se menciona.",
           "garantia_km": "SOLO si el mensaje indica garantía en kilómetros (ej. 'o 5.000 km' -> 5000). Vacío si no se menciona.",
           "cliente": "Nombre del cliente",
-          "cedula": "Número de cédula, RUC o CI en texto plano (ej. 1205888769)",
+          "cedula": "Número de cédula, RUC o CI en texto plano, conservando los ceros iniciales (ej. 0912345678). Si el mensaje dice que el cliente NO quiso dar o no tiene cédula, escribe 0000000000. Vacío si no se menciona.",
           "telefono": "Número de teléfono (si se menciona)",
           "motivo": "Razón de ingreso o fallo reportado (ej. 'fallo de cilindro').",
           "etapa": "ingreso" | "avance" | "cierre",

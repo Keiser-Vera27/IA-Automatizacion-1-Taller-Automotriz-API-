@@ -3881,3 +3881,66 @@ html[data-theme="light"] #login-container .campo-clave:focus-within .ver-clave {
     }
     #vista-chat .compositor-pie .btn-enviar .icono { width: 18px; height: 18px; margin: 0; }
 }
+
+/* ==========================================================================
+   CIERRE DE ORDEN: casilla "Cliente no quiso dar cédula"
+   ========================================================================== */
+.campo-faltante .sin-cedula {
+    display: inline-flex; align-items: center; gap: 8px; align-self: flex-start;
+    margin-top: 2px; font-size: var(--t-xs); font-weight: 550; color: var(--tinta-2); cursor: pointer;
+}
+/* La casilla no hereda el estilo de los campos de texto del modal */
+html[data-theme] .campo-faltante .sin-cedula input.check-sin-cedula {
+    width: 18px; height: 18px; min-width: 18px; padding: 0; margin: 0; border-radius: 4px;
+    accent-color: #7030EF; cursor: pointer; flex: none;
+}
+html[data-theme="dark"] .campo-faltante .sin-cedula input.check-sin-cedula { accent-color: #C6FF3D; }
+/* Con la casilla marcada, el campo queda atenuado (no se pide) */
+.campo-cedula.omitido input[name="cedula"] { opacity: 0.45; cursor: not-allowed; }
+.campo-cedula.omitido .campo-error { display: none; }
+
+/* ==========================================================================
+   MÓVIL (< 768 px): carrusel "En el taller" centrado con snap y estados vacíos
+   ========================================================================== */
+@media (max-width: 767px) {
+    /* Carrusel a todo el ancho de la pantalla: cada tarjeta mide --tarjeta-carrusel
+       y el relleno lateral simétrico deja que la primera y la última también se centren */
+    #panel-vehiculos-pendientes-container.carril-taller {
+        --tarjeta-carrusel: min(84vw, 360px);
+        display: flex; gap: 12px;
+        overflow-x: auto; overscroll-behavior-x: contain;
+        scroll-snap-type: x mandatory;
+        margin-inline: -12px;                         /* el contenedor de la página pone 12 px */
+        padding: 4px calc((100vw - var(--tarjeta-carrusel)) / 2) 8px;
+        scrollbar-width: none;
+    }
+    #panel-vehiculos-pendientes-container.carril-taller::-webkit-scrollbar { display: none; }
+    #panel-vehiculos-pendientes-container.carril-taller > :not(.lista-taller) {
+        flex: 0 0 var(--tarjeta-carrusel); min-width: 0;
+        scroll-snap-align: center;
+        scroll-snap-stop: always;                     /* de una en una, como un selector de juego */
+    }
+
+    /* Estado vacío: un solo bloque centrado, sin carrusel */
+    #panel-vehiculos-pendientes-container.carril-taller:has(> .vacio-taller) {
+        display: block; overflow: visible; margin-inline: 0; padding: 0;
+    }
+    #panel-vehiculos-pendientes-container .vacio-taller {
+        width: 100%; max-width: 440px; margin-inline: auto; box-sizing: border-box;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        text-align: center; padding: 28px 20px;
+    }
+    #panel-vehiculos-pendientes-container .vacio-taller .simbolo { margin: 0 0 12px; }
+    #panel-vehiculos-pendientes-container .vacio-taller b { margin-bottom: 6px; }
+    #panel-vehiculos-pendientes-container .vacio-taller p { max-width: 32ch; margin: 0 auto 14px; }
+    #panel-vehiculos-pendientes-container .vacio-taller p:last-child { margin-bottom: 0; }
+
+    /* Vista Vehículos: mensajes vacíos (sin registros, sin resultados) centrados */
+    #vista-vehiculos .vacio-vehiculos {
+        width: 100%; max-width: 36ch; margin: 8px auto 0; box-sizing: border-box;
+        padding: 28px 16px; text-align: center; line-height: 1.5;
+    }
+}
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+    #panel-vehiculos-pendientes-container.carril-taller { scroll-behavior: smooth; }
+}

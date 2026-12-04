@@ -13,6 +13,7 @@ import { escaparHTML } from './modal-aviso.js';
 import { cambiarVista } from './navegacion.js';
 import { cargarManifiestoVehiculos, colorVehiculo, imagenVehiculo, ponerTexto } from './panel-vehiculos.js';
 import { animarCifras } from './tema-y-movimiento.js';
+import { SIN_CEDULA } from './utilidades.js';
 
 // ==========================================================================
 // VEHÍCULOS Y CLIENTES: búsqueda y ficha completa de un vehículo
@@ -266,7 +267,7 @@ async function renderFichaVehiculo(f) {
     const piezas = lista => lista.filter(Boolean).map(x => `<span>${x}</span>`).join('');
     const colorFicha = colorVehiculo(v.color);
     const detalles = piezas([colorFicha ? null : v.color, v.cilindraje, v.cilindros ? `${v.cilindros} cilindros` : null].filter(Boolean).map(x => e(x)));
-    const contacto = piezas([d.cedula ? `Cédula ${e(d.cedula)}` : null, d.telefono ? e(d.telefono) : null]);
+    const contacto = piezas([d.cedula ? (d.cedula === SIN_CEDULA ? 'Cédula no proporcionada' : `Cédula ${e(d.cedula)}`) : null, d.telefono ? e(d.telefono) : null]);
     const anteriores = d.anteriores.length
         ? `<div class="ficha-nota">También estuvo a nombre de: ${d.anteriores.map(a => `${e(a.nombre)} (hasta ${fechaCorta(a.ultima_vez)})`).join(', ')}</div>` : '';
     const estado = r.orden_abierta

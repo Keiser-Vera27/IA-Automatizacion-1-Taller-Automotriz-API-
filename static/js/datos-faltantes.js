@@ -63,11 +63,41 @@ function campoFaltanteHTML(f, tecnicos) {
         control = `<input name="${e(f.campo)}" value="${e(f.valor || '')}" placeholder="${e(EJEMPLOS_CAMPO[f.campo] || '')}"
                           autocomplete="off" ${req} ${extra} ${lista}>`;
     }
+    // Cédula/RUC: casilla para el cliente que no quiso darla. Va en un <div>
+    // (no <label>) porque la casilla lleva su propia etiqueta.
+    if (f.campo === 'cedula') {
+        return `<div class="campo-faltante campo-cedula">
+                <label class="campo-etiqueta" for="campo-cedula">${e(f.etiqueta)} ${nota} ${error}</label>
+                ${control.replace('<input ', '<input id="campo-cedula" ')}
+                <label class="sin-cedula">
+                    <input type="checkbox" class="check-sin-cedula">
+                    <span>Cliente no quiso dar cédula</span>
+                </label>
+                <span class="campo-aviso" hidden>Este dato es obligatorio</span>
+            </div>`;
+    }
     return `<label class="campo-faltante">
                 <span class="campo-etiqueta">${e(f.etiqueta)} ${nota} ${error}</span>
                 ${control}
                 <span class="campo-aviso" hidden>Este dato es obligatorio</span>
             </label>`;
+}
+
+// Casilla "Cliente no quiso dar cédula": desactiva el campo y quita la obligación
+function activarCasillaSinCedula(formulario) {
+    const check = formulario.querySelector('.check-sin-cedula');
+    const campo = formulario.querySelector('input[name="cedula"]');
+    if (!check || !campo) return;
+    const caja = campo.closest('.campo-faltante');
+    const eraObligatorio = campo.required;
+    check.addEventListener('change', () => {
+        campo.disabled = check.checked;
+        campo.required = check.checked ? false : eraObligatorio;
+        campo.classList.remove('invalido');
+        caja.querySelector('.campo-aviso').hidden = true;
+        caja.classList.toggle('omitido', check.checked);
+        if (!check.checked) campo.focus();
+    });
 }
 
 // Muestra el campo "banco" solo cuando el pago es por transferencia
@@ -111,6 +141,7 @@ export function mostrarFormularioFaltantes(data) {
     formulario.innerHTML = faltantes.map(f => campoFaltanteHTML(f, tecnicos)).join('')
         + `<datalist id="lista-bancos">${BANCOS_SUGERIDOS.map(b => `<option value="${e(b)}">`).join('')}</datalist>`;
     formulario.hidden = false;
+    activarCasillaSinCedula(formulario);
     // Con 2 o más datos, los campos van en dos columnas (en el celular, una)
     formulario.classList.toggle('en-columnas', faltantes.length > 1);
     overlay.querySelector('.modal-caja').classList.add('modal-cierre');
