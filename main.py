@@ -28,6 +28,7 @@ from backend.api import (
     inventario,
     mensajes,
     ordenes,
+    publico,
     reportes,
     servicios,
     taller,
@@ -64,15 +65,17 @@ async def no_cachear_frontend(request: Request, call_next):
     respuesta = await call_next(request)
     for clave, valor in ENCABEZADOS_SEGURIDAD.items():
         respuesta.headers.setdefault(clave, valor)
-    if request.url.path.startswith("/web"):
+    if request.url.path.startswith(("/web", "/landing")) or request.url.path == "/":
         respuesta.headers["Cache-Control"] = "no-cache"
     return respuesta
 
 app.mount("/web", StaticFiles(directory="static", html=True), name="static")
+# Página pública: la landing vive en static/landing/ y se sirve en "/" (backend/api/publico.py)
+app.mount("/landing", StaticFiles(directory="static/landing"), name="landing")
 
 # Rutas por área del negocio (el orden se conserva del archivo original).
 for modulo in (auth, admin, mensajes, taller, reportes, ordenes, vehiculos,
-               cotizaciones, inventario, servicios):
+               cotizaciones, inventario, servicios, publico):
     app.include_router(modulo.router)
 
 # Auto-recuperación de la cola: se revisa sola cada 3 minutos.

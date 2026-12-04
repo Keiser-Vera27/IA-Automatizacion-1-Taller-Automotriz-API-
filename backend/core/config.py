@@ -31,3 +31,8 @@ URL_PUBLICA = os.getenv("URL_PUBLICA")
 # por comas. La app y el panel se sirven desde el mismo dominio (/web), así que
 # normalmente queda vacío.
 ORIGENES_PERMITIDOS = [o.strip() for o in os.getenv("ORIGENES_PERMITIDOS", "").split(",") if o.strip()]
+
+# WhatsApp de ventas del botón "Solicitar acceso o demo" de la landing: solo dígitos con
+# código de país. Por defecto el número de Keiser (0997722244, Ecuador -> 593997722244).
+# Vacío = el botón no se muestra.
+WHATSAPP_DEMO = "".join(c for c in os.getenv("WHATSAPP_DEMO", "593997722244") if c.isdigit())

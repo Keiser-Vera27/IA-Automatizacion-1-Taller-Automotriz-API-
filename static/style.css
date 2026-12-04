@@ -3367,6 +3367,9 @@ html[data-theme="light"] #login-container .campo-login input { background: #F8F6
 #login-container .btn-login:hover { filter: brightness(1.05); }
 #login-container .btn-login:focus-visible { outline: 3px solid #A855F7; outline-offset: 3px; }
 #login-container #login_error { margin-top: 14px; border-radius: 12px; }
+/* Enlace discreto a la página pública */
+#login-container .login-volver { display: inline-block; margin-top: 18px; color: var(--tinta-2); font-size: var(--t-s); font-weight: 600; text-decoration: none; }
+#login-container .login-volver:hover { color: var(--tinta); text-decoration: underline; }
 
 /* --- Panel de Geor IA --- */
 #login-container .login-marca {
