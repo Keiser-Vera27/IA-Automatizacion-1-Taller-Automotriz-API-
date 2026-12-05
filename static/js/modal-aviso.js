@@ -20,10 +20,20 @@ const ICONOS_MODAL = {
     info:    '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="11" x2="12" y2="16"/><line x1="12" y1="7.5" x2="12.01" y2="7.5"/></svg>'
 };
 
+// Escapa texto para meterlo en HTML, tanto entre etiquetas como DENTRO de un
+// atributo (value="...", data-placa="..."). Antes no escapaba las comillas, así
+// que un dato con " o ' podía cerrar el atributo e inyectar código.
 export function escaparHTML(texto) {
-    const div = document.createElement('div');
-    div.textContent = String(texto);
-    return div.innerHTML;
+    return String(texto ?? '').replace(/[&<>"']/g,
+        c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// Valor para pasar a una función desde un atributo onclick='...'.
+// JSON.stringify no escapa la comilla simple: un nombre como  x');alert(1)//
+// cerraba el atributo. Aquí el JSON además se escapa como HTML (el navegador lo
+// decodifica antes de ejecutar, así que la función recibe el valor original).
+export function valorEnAtributo(valor) {
+    return escaparHTML(JSON.stringify(valor ?? null));
 }
 
 export function mostrarModal({ tipo = 'info', titulo = '', mensaje = '', detalles = [], cargando = false } = {}) {

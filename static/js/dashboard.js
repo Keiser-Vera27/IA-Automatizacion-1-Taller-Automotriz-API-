@@ -8,7 +8,7 @@
 import { cabeceraAuth } from './catalogo-servicios.js';
 import { mostrarNotificacion } from './chat-geor.js';
 import { dinero } from './cuadre-caja.js';
-import { escaparHTML, mostrarModal } from './modal-aviso.js';
+import { escaparHTML, mostrarModal, valorEnAtributo } from './modal-aviso.js';
 import { animarCifras } from './tema-y-movimiento.js';
 import { isoLocal } from './utilidades.js';
 
@@ -318,7 +318,7 @@ function renderFugas(f) {
     const a = f.abiertas;
     const filas = [];
     if (a.estancadas_total) {
-        const lista = a.estancadas.map(o => `<tr><td><button type="button" class="btn-link" onclick='abrirFichaVehiculo(${JSON.stringify(o.placa)})'><b>${e(o.placa)}</b></button></td><td>${e(o.cliente || '—')}</td>
+        const lista = a.estancadas.map(o => `<tr><td><button type="button" class="btn-link" onclick='abrirFichaVehiculo(${valorEnAtributo(o.placa)})'><b>${e(o.placa)}</b></button></td><td>${e(o.cliente || '—')}</td>
             <td class="num">${o.dias} días</td></tr>`).join('');
         const mas = a.estancadas_total > a.estancadas.length ? `<div class="sub">y ${a.estancadas_total - a.estancadas.length} más</div>` : '';
         filas.push(filaFuga('serio', `${a.estancadas_total > 1 ? `${a.estancadas_total} órdenes abiertas` : '1 orden abierta'} hace más de ${a.dias_limite} días`,

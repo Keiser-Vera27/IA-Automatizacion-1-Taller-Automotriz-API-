@@ -4,6 +4,12 @@ env/
 
 # Ignorar variables de entorno (¡AQUÍ ESTÁ TU API KEY, NO SE DEBE SUBIR!)
 .env
+# Cualquier variante (.env.local, .env.produccion...), menos la plantilla sin valores
+.env.*
+!.env.example
+# Llaves y certificados
+*.pem
+*.key
 
 # Ignorar bases de datos locales y carpetas de Excel para no exponer datos reales del taller
 *.db

@@ -27,9 +27,14 @@ from backend.servicios.modulos import modulo_activo, MODULOS
 from backend.servicios.ordenes import validar_orden_trabajo
 from backend.servicios.repeticiones import BLOQUEAR, CONFIRMAR, revisar_envio
 from backend.servicios.tecnicos import obtener_tecnicos_registrados
+from backend.core import limites
 from backend.trabajadores.cola import trabajador_silencioso
 
 router = APIRouter()
+
+# Tope de mensajes a Geor IA por taller
+MENSAJES_POR_VENTANA = 40
+VENTANA_MENSAJES = 5 * 60
 
 # ==============================================================================
 # RECEPCIÓN WEB UNIFICADA (ENRUTADOR INTELIGENTE)
@@ -43,6 +48,11 @@ async def procesar_mensaje_unificado(solicitud: SolicitudUnificada, background_t
     cliente_seguro, taller_id = obtener_cliente_seguro(request)
     texto_usuario = solicitud.texto
     tiempo_actual = ahora_utc_str()
+
+    # Tope de uso: 40 mensajes cada 5 minutos por taller (de sobra para el trabajo
+    # normal; frena un script que dispare mensajes y gaste la cuota de la IA)
+    limites.exigir(f"geor:{taller_id}", MENSAJES_POR_VENTANA, VENTANA_MENSAJES,
+                   "Se enviaron demasiados mensajes en poco tiempo.")
 
     # Mismo texto repetido: la 2.ª vez se pregunta, la 3.ª se bloquea. Va antes de
     # cualquier 'await' (y de gastar la IA). Las confirmaciones del modal reenvían

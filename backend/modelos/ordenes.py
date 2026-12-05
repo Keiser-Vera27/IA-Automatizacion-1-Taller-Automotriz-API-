@@ -14,9 +14,46 @@ from backend.core.normalizacion import normalizar_placa
 # ESTRUCTURAS DE DATOS (PYDANTIC)
 # ==============================================================================
 
+# Topes de sentido común para lo que extrae la IA de un mensaje
+MAXIMO_MONTO = 100000.0        # dólares en un solo registro
+MAXIMO_UNIDADES = 1000         # unidades de un repuesto en un solo registro
+
+
+def _numero_limpio(v) -> float:
+    """'$30,50' -> 30.5; vacío o ilegible -> 0."""
+    if v is None or v == "":
+        return 0.0
+    if isinstance(v, str):
+        v = v.replace("$", "").replace(",", ".").strip()
+        numeros = re.findall(r"[-+]?\d*\.\d+|[-+]?\d+", v)
+        v = numeros[0] if numeros else 0
+    try:
+        n = float(v)
+    except (TypeError, ValueError):
+        return 0.0
+    return n if n == n and abs(n) != float("inf") else 0.0       # NaN / infinito -> 0
+
+
+def _monto_seguro(v) -> float:
+    """Dinero: nunca negativo; por encima del tope se descarta (0) para que se pida de nuevo."""
+    n = abs(_numero_limpio(v))
+    return round(n, 2) if n <= MAXIMO_MONTO else 0.0
+
+
+def _unidades_seguras(v, minimo: int = 0) -> int:
+    """Unidades: enteras, sin signo ('-1 unidades' = 1) y con tope."""
+    n = int(round(abs(_numero_limpio(v))))
+    return min(max(n, minimo), MAXIMO_UNIDADES)
+
 class RepuestoUsado(BaseModel):
     codigo: str = Field(description="Código exacto del repuesto usado (ej: vss005)")
     cantidad: int = Field(description="Cantidad de unidades utilizadas")
+
+    @field_validator("cantidad", mode="before")
+    @classmethod
+    def _cantidad_usada(cls, v):
+        # Un repuesto usado es al menos 1; "-1" no puede devolver stock por la puerta de atrás
+        return _unidades_seguras(v, minimo=1)
     # Precio unitario NEGOCIADO con el cliente (ej. "el TPS se le dejó en 30").
     # None = se cobra el precio de venta del inventario. 0 es válido (regalado).
     precio_unitario: float | None = Field(default=None, description="Precio unitario acordado si el mensaje lo menciona")
@@ -110,25 +147,20 @@ class TrabajoTaller(BaseModel):
     @field_validator("cobro", mode="before")
     @classmethod
     def _asegurar_numero(cls, v):
-        if not v or v == "": 
-            return 0.0
-        # Limpiar símbolos de dólar o comas si la IA los envía por error
-        if isinstance(v, str):
-            v = v.replace("$", "").replace(",", ".").strip()
-            # Extraer solo los números
-            numeros = re.findall(r"[-+]?\d*\.\d+|\d+", v)
-            if numeros:
-                return float(numeros[0])
-        try:
-            return float(v)
-        except:
-            return 0.0
+        # Limpia '$50', '50,5'; nunca negativo ni por encima del tope
+        return _monto_seguro(v)
 
 class GastoTaller(BaseModel):
     monto: float = Field(description="Cantidad de dinero gastada en números decimales")
     motivo: str = Field(description="Motivo o concepto del gasto (ej: compra de repuesto, gasolina, almuerzo, etc.)")
     vehiculo: str = Field(description="Vehículo o placa relacionada al gasto, o 'N/A' si no aplica a un carro específico")
     responsable: str = Field(description="Nombre de la persona que realizó el gasto")
+
+    @field_validator("monto", mode="before")
+    @classmethod
+    def _monto(cls, v):
+        # Un gasto negativo inflaría la caja: se guarda su valor absoluto
+        return _monto_seguro(v)
 
 class RepuestoInventario(BaseModel):
     codigo: str = Field(description="Código del repuesto (ej: vss005, cac003); aunque parezca una placa, aquí es el código. Si no tiene, pon 'S/C'")
@@ -140,10 +172,25 @@ class RepuestoInventario(BaseModel):
     costo: float = Field(description="Precio que le costó al taller comprarlo")
     precio_venta: float = Field(description="Precio sugerido de venta al cliente")
 
+    @field_validator("cantidad", mode="before")
+    @classmethod
+    def _cantidad_ingreso(cls, v):
+        return _unidades_seguras(v)
+
+    @field_validator("costo", "precio_venta", mode="before")
+    @classmethod
+    def _precio_ingreso(cls, v):
+        return _monto_seguro(v)
+
 class DevolucionInventario(BaseModel):
     codigo: str = Field(description="Código exacto del repuesto devuelto (ej: vss005)")
     cantidad: int = Field(description="Cantidad de unidades que reingresan al stock.")
     motivo: str = Field(default="Devolución de cliente", description="Motivo de la devolución")
+
+    @field_validator("cantidad", mode="before")
+    @classmethod
+    def _cantidad_devuelta(cls, v):
+        return _unidades_seguras(v)
 
 
 class AjusteInventario(BaseModel):

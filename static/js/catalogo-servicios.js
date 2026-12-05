@@ -7,7 +7,7 @@
 
 import { mostrarNotificacion } from './chat-geor.js';
 import { dinero } from './cuadre-caja.js';
-import { cerrarModal, escaparHTML, mostrarModal } from './modal-aviso.js';
+import { cerrarModal, escaparHTML, mostrarModal, valorEnAtributo } from './modal-aviso.js';
 import { normalizarTexto, ponerTexto } from './panel-vehiculos.js';
 import { aplicarModulos } from './sesion-y-modulos.js';
 import { animarCifras } from './tema-y-movimiento.js';
@@ -65,7 +65,7 @@ export async function abrirMaterialesServicio(servicioId) {
         <td class="centro">${Number(m.cantidad)}${m.por_cilindro ? ' <span class="sub">por cilindro</span>' : ''}</td>
         <td>${m.modelo ? e(m.modelo) : '<span class="sub">Todos</span>'}</td>
         <td class="centro"><button type="button" class="btn-icono-eliminar" title="Quitar" aria-label="Quitar"
-            onclick='quitarMaterialServicio(${JSON.stringify(String(sv.id))}, ${JSON.stringify(String(m.id))})'><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></td></tr>`).join('');
+            onclick='quitarMaterialServicio(${valorEnAtributo(String(sv.id))}, ${valorEnAtributo(String(m.id))})'><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></td></tr>`).join('');
 
     document.getElementById('modal-mensaje').innerHTML = `
         Se descuentan solos del inventario cada vez que se registra este servicio en una orden.
@@ -77,7 +77,7 @@ export async function abrirMaterialesServicio(servicioId) {
         </table></div>
         <label class="check-incluidos">
             <input type="checkbox" id="chk-materiales-incluidos" ${sv.materiales_incluidos ? 'checked' : ''}
-                   onchange='cambiarMaterialesIncluidos(${JSON.stringify(String(sv.id))}, this.checked)'>
+                   onchange='cambiarMaterialesIncluidos(${valorEnAtributo(String(sv.id))}, this.checked)'>
             <span>Los materiales van <b>incluidos en el precio</b> del servicio (si lo desmarcas, se cobran aparte y se suman al total)</span>
         </label>`;
 
@@ -254,7 +254,7 @@ export function pintarServicios() {
                     </td>
                     <td class="centro srv-acciones">
                         <button type="button" class="btn-icono" title="Editar garantía" aria-label="Editar garantía de ${e(s.nombre_servicio)}"
-                            onclick='editarGarantiaServicio(${id}, ${JSON.stringify(s.nombre_servicio)}, ${JSON.stringify(s.garantia_dias)}, ${JSON.stringify(s.garantia_km)})'>
+                            onclick='editarGarantiaServicio(${id}, ${valorEnAtributo(s.nombre_servicio)}, ${valorEnAtributo(s.garantia_dias)}, ${valorEnAtributo(s.garantia_km)})'>
                             ${icono('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>')}</button>
                         <button type="button" class="btn-icono peligro" title="Eliminar" aria-label="Eliminar ${e(s.nombre_servicio)}" onclick='eliminarServicio(${id})'>
                             ${icono('<path d="M4 7h16"/><path d="M18 7l-1 13a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 7"/><path d="M10 11v6M14 11v6"/><path d="M9 7V4h6v3"/>')}</button>

@@ -8,8 +8,8 @@ from pydantic import BaseModel, Field
 # CATÁLOGO DE SERVICIOS
 # ==============================================================================
 class NuevoServicio(BaseModel):
-    nombre_servicio: str
-    precio_base: float
+    nombre_servicio: str = Field(min_length=1, max_length=120)
+    precio_base: float = Field(ge=0, le=100000)
     # None = usar la garantía por defecto del taller; 0 días = sin garantía
     garantia_dias: int | None = Field(default=None, ge=0, le=3650)
     garantia_km: int | None = Field(default=None, ge=0, le=500000)

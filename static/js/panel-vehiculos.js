@@ -9,7 +9,7 @@ import { mostrarNotificacion, usarPlaca } from './chat-geor.js';
 import { trabajosTarjetaHTML } from './cierre-ordenes.js';
 import { estadoCotizacionHTML } from './cotizaciones.js';
 import { dinero } from './cuadre-caja.js';
-import { escaparHTML } from './modal-aviso.js';
+import { escaparHTML, valorEnAtributo } from './modal-aviso.js';
 import { cerrarSesion, moduloActivo } from './sesion-y-modulos.js';
 import { animarCifras } from './tema-y-movimiento.js';
 
@@ -150,7 +150,7 @@ function escenaVehiculoHTML(v, est) {
     const img = imagenVehiculo(v);
     const placa = e(v.vehiculo || 'S/C');
     return `<div class="tv-escena ${img ? '' : 'sin-imagen'}" data-placa="${placa}"
-                 onclick='mencionarVehiculo(${JSON.stringify(String(v.id))})' title="Hablar de este vehículo con Geor IA">
+                 onclick='mencionarVehiculo(${valorEnAtributo(String(v.id))})' title="Hablar de este vehículo con Geor IA">
         <span class="badge-estado ${est.clase} flotante-izq">${e(est.texto)}</span>
         ${v.fecha_hora ? `<span class="flotante-der">Ingresó ${e(haceCuanto(v.fecha_hora))}</span>` : ''}
         ${img ? `<img src="${e(img)}" alt="${e(v.modelo || 'Vehículo')}" loading="lazy" onerror="imagenVehiculoFallo(this)">`
@@ -193,9 +193,9 @@ function tarjetaVehiculoHTML(v, destacada) {
 
     // Acciones: las mismas de antes, con los mismos manejadores
     const acciones = [];
-    acciones.push(`<button type="button" class="btn-chico principal" onclick='mencionarVehiculo(${JSON.stringify(String(v.id))})'>${ICONO_CHAT}En el chat</button>`);
+    acciones.push(`<button type="button" class="btn-chico principal" onclick='mencionarVehiculo(${valorEnAtributo(String(v.id))})'>${ICONO_CHAT}En el chat</button>`);
     if (v.vehiculo && v.vehiculo !== 'S/C') acciones.push(`<button type="button" class="btn-chico" title="Ver todo el historial de este vehículo"
-        onclick='event.stopPropagation(); abrirFichaVehiculo(${JSON.stringify(v.vehiculo)})'>Ficha</button>`);
+        onclick='event.stopPropagation(); abrirFichaVehiculo(${valorEnAtributo(v.vehiculo)})'>Ficha</button>`);
     if (v.estado === 'Pendiente' && moduloActivo('cotizaciones')) acciones.push(`<button type="button" class="btn-chico" title="Armar una cotización para que el cliente la apruebe"
         data-id="${id}" data-placa="${placa}" data-cliente="${cliente}" onclick="event.stopPropagation(); abrirCotizador(this)">Cotizar</button>`);
     if (v.estado === 'Terminado') {
@@ -243,7 +243,7 @@ function filaVehiculoHTML(v) {
     const est = estadoOrden(v);
     const img = imagenVehiculo(v);
     const placa = e(v.vehiculo || 'S/C');
-    return `<button type="button" class="tv-fila-lista" onclick='destacarVehiculo(${JSON.stringify(String(v.id))})'
+    return `<button type="button" class="tv-fila-lista" onclick='destacarVehiculo(${valorEnAtributo(String(v.id))})'
                 title="Ver detalles de ${placa}">
         <span class="mini" data-placa="${placa}">${img
             ? `<img src="${e(img)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'placa chica',textContent:this.parentElement.dataset.placa}))">`

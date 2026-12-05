@@ -18,6 +18,7 @@ from backend.servicios.cotizaciones import (
     url_publica,
     vista_publica,
 )
+from backend.core import limites
 from backend.servicios.modulos import exigir_modulo
 
 router = APIRouter()
@@ -70,11 +71,14 @@ def marcar_avisos_vistos(datos: AvisosVistos, request: Request):
 
 
 @router.get("/publico/cotizaciones/{token}")
-def ver_cotizacion_publica(token: str):
+def ver_cotizacion_publica(token: str, request: Request):
+    # Sin sesión: se limita por IP para que nadie pruebe códigos en masa
+    limites.exigir(f"cotizacion:ver:{limites.ip_de(request)}", 60, 60, "Demasiadas consultas seguidas.")
     cot, items = _cotizacion_por_token(token)
     return vista_publica(cot, items)
 
 
 @router.post("/publico/cotizaciones/{token}/responder")
-def responder_cotizacion(token: str, datos: RespuestaCotizacion):
+def responder_cotizacion(token: str, datos: RespuestaCotizacion, request: Request):
+    limites.exigir(f"cotizacion:responder:{limites.ip_de(request)}", 10, 60, "Demasiados intentos seguidos.")
     return responder(token, datos)

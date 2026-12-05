@@ -4,6 +4,7 @@ conversión de celdas.
 """
 
 import io
+import zipfile
 import re
 from datetime import datetime
 
@@ -84,9 +85,17 @@ def _a_numero(valor, entero: bool = False, campo: str = "valor"):
         except ValueError:
             raise ValueError(f"'{campo}' no es un número válido: '{valor}'")
     try:
-        return int(round(float(valor))) if entero else round(float(valor), 2)
+        numero = float(valor)
     except (TypeError, ValueError):
         raise ValueError(f"'{campo}' no es un número válido: '{valor}'")
+    if numero != numero or abs(numero) == float("inf"):
+        raise ValueError(f"'{campo}' no es un número válido: '{valor}'")
+    # Una fila con "-5" restaba stock al importar; montos absurdos tampoco pasan
+    if numero < 0:
+        raise ValueError(f"'{campo}' no puede ser negativo: '{valor}'")
+    if numero > 1_000_000:
+        raise ValueError(f"'{campo}' es demasiado grande: '{valor}'")
+    return int(round(numero)) if entero else round(numero, 2)
 
 def _a_texto(valor, por_defecto: str = "") -> str:
     """Texto limpio; evita guardar la palabra 'nan' en la base."""
@@ -162,12 +171,36 @@ def _leer_excel(archivo: UploadFile) -> dict:
     contenido = archivo.file.read(TAMANO_MAXIMO_EXCEL + 1)
     if len(contenido) > TAMANO_MAXIMO_EXCEL:
         raise HTTPException(status_code=413, detail="El archivo pasa de 5 MB. Divide el inventario en varios archivos.")
+    _exigir_xlsx_real(contenido)
     try:
         # sheet_name=None -> diccionario {nombre_hoja: DataFrame} con TODAS las hojas.
         # dtype=object: no convertir códigos como '0012' en 12.
-        return pd.read_excel(io.BytesIO(contenido), sheet_name=None, dtype=object)
+        return pd.read_excel(io.BytesIO(contenido), sheet_name=None, dtype=object, engine="openpyxl")
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"No se pudo leer el Excel: {e}")
+        print(f"[importar-inventario] Excel ilegible: {e}")
+        raise HTTPException(status_code=400, detail="No se pudo leer el Excel. Descarga la plantilla y vuelve a intentarlo.")
+
+
+# Un .xlsx es un ZIP. Descomprimido, una planilla de inventario real ocupa muy
+# poco; más de 60 MB indica un archivo armado para agotar la memoria del servidor.
+TAMANO_MAXIMO_DESCOMPRIMIDO = 60 * 1024 * 1024
+
+
+def _exigir_xlsx_real(contenido: bytes) -> None:
+    """Rechaza lo que no es un Excel .xlsx de verdad (aunque se llame .xlsx):
+    debe ser un ZIP con la estructura de Excel y de tamaño razonable al abrirlo."""
+    no_es_excel = HTTPException(status_code=400, detail="El archivo no es un Excel (.xlsx). Usa la plantilla de inventario.")
+    if not contenido.startswith(b"PK\x03\x04"):
+        raise no_es_excel
+    try:
+        with zipfile.ZipFile(io.BytesIO(contenido)) as z:
+            nombres = set(z.namelist())
+            if "[Content_Types].xml" not in nombres or not any(n.startswith("xl/") for n in nombres):
+                raise no_es_excel
+            if sum(i.file_size for i in z.infolist()) > TAMANO_MAXIMO_DESCOMPRIMIDO:
+                raise HTTPException(status_code=413, detail="El Excel es demasiado grande por dentro. Divide el inventario en varios archivos.")
+    except zipfile.BadZipFile:
+        raise no_es_excel
 
 
 def _leer_hoja(nombre_hoja, df, info: dict, items: dict, hoja_de_codigo: dict, errores: list) -> int:

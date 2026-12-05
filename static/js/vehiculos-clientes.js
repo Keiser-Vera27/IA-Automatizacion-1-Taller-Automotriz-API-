@@ -9,7 +9,7 @@ import { cabeceraAuth } from './catalogo-servicios.js';
 import { usarPlaca } from './chat-geor.js';
 import { generarImagenFactura } from './comprobantes.js';
 import { dinero } from './cuadre-caja.js';
-import { escaparHTML } from './modal-aviso.js';
+import { escaparHTML, valorEnAtributo } from './modal-aviso.js';
 import { cambiarVista } from './navegacion.js';
 import { cargarManifiestoVehiculos, colorVehiculo, imagenVehiculo, ponerTexto } from './panel-vehiculos.js';
 import { animarCifras } from './tema-y-movimiento.js';
@@ -122,7 +122,7 @@ function filaVehiculoListaHTML(r) {
     const activo = r.placa === placaActivaVehiculos;
     return `
     <button type="button" class="resultado-vehiculo${activo ? ' activo' : ''}" ${activo ? 'aria-current="true"' : ''} data-placa="${e(r.placa)}"
-            onclick='abrirFichaVehiculo(${JSON.stringify(r.placa)})'>
+            onclick='abrirFichaVehiculo(${valorEnAtributo(r.placa)})'>
         <span class="resultado-mini" data-placa="${e(r.placa)}">${img
             ? `<img src="${e(img)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'placa chica',textContent:this.parentElement.dataset.placa}))">`
             : `<span class="placa chica">${e(r.placa)}</span>`}</span>
@@ -299,7 +299,7 @@ async function renderFichaVehiculo(f) {
     const recientes = f.ordenes.slice(0, 3).map(o => {
         const fecha = o._ingreso ? new Date(o._ingreso + 'T12:00:00') : null;
         return `
-        <button type="button" class="orden-mini" onclick='verHistorialVehiculo(${JSON.stringify(String(o.id))})'>
+        <button type="button" class="orden-mini" onclick='verHistorialVehiculo(${valorEnAtributo(String(o.id))})'>
             <span class="om-fecha">${fecha ? `<b>${fecha.getDate()}</b>${fecha.toLocaleDateString('es-EC', { month: 'short' }).replace('.', '')} ${String(fecha.getFullYear()).slice(2)}` : '—'}</span>
             <span class="om-datos">
                 <span class="om-fila"><b>Orden N° ${e(String(o.id))}</b><span class="badge-estado ${claseEstado(o)}">${e(o.estado)}</span></span>
@@ -399,7 +399,7 @@ function ordenHistorialHTML(o) {
         ${trabajos ? `<ul class="oh-lista">${trabajos}</ul>` : ''}
         ${repuestos ? `<div class="oh-subtitulo">Repuestos y materiales</div><ul class="oh-lista oh-repuestos">${repuestos}</ul>` : ''}
         ${notas.length ? `<div class="oh-notas">${notas.join('<br>')}</div>` : ''}
-        ${o.estado === 'Terminado' ? `<button type="button" class="btn-chico" onclick='descargarOrdenFicha(${JSON.stringify(String(o.id))})'>
+        ${o.estado === 'Terminado' ? `<button type="button" class="btn-chico" onclick='descargarOrdenFicha(${valorEnAtributo(String(o.id))})'>
             <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><polyline points="7 10 12 15 17 10"/><path d="M5 20h14"/></svg>Descargar orden</button>` : ''}
     </article>`;
 }

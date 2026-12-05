@@ -8,7 +8,7 @@
 import { cabeceraAuth, obtenerOpcionesInventario, opcionesInventarioCache } from './catalogo-servicios.js';
 import { mostrarNotificacion } from './chat-geor.js';
 import { dinero } from './cuadre-caja.js';
-import { cerrarModal, escaparHTML, mostrarModal } from './modal-aviso.js';
+import { cerrarModal, escaparHTML, mostrarModal, valorEnAtributo } from './modal-aviso.js';
 import { cargarVehiculosPendientes, filtroEstadoActual } from './panel-vehiculos.js';
 import { moduloActivo } from './sesion-y-modulos.js';
 import { fechaCorta } from './vehiculos-clientes.js';
@@ -36,7 +36,7 @@ export function estadoCotizacionHTML(v) {
         texto = `Cotización enviada por ${dinero(c.total)}, esperando respuesta`; clase = 'pendiente';
     }
     return `<button type="button" class="marca-cotizacion ${clase}" title="Ver cotizaciones de esta orden"
-        onclick='event.stopPropagation(); verCotizacionesOrden(${JSON.stringify(String(v.id))}, ${JSON.stringify(v.vehiculo || '')})'>${escaparHTML(texto)}</button>`;
+        onclick='event.stopPropagation(); verCotizacionesOrden(${valorEnAtributo(String(v.id))}, ${valorEnAtributo(v.vehiculo || '')})'>${escaparHTML(texto)}</button>`;
 }
 
 // ==========================================================================
@@ -341,7 +341,7 @@ function mostrarEnvioCotizacion(cot, whatsappUrl, mensaje) {
         <div class="cot-envio">
             ${whatsappUrl ? `<a class="btn-whatsapp" href="${e(whatsappUrl)}" target="_blank" rel="noopener">Enviar por WhatsApp</a>`
                           : '<div class="cot-aviso">El cliente no tiene un celular válido registrado: copia el link y envíaselo.</div>'}
-            <button type="button" class="dash-chip" onclick='copiarTexto(${JSON.stringify(mensaje || cot.link)}, this)'>Copiar mensaje con link</button>
+            <button type="button" class="dash-chip" onclick='copiarTexto(${valorEnAtributo(mensaje || cot.link)}, this)'>Copiar mensaje con link</button>
         </div>
         <div class="cot-link">${e(cot.link)}</div>`;
 }
@@ -375,7 +375,7 @@ export async function verCotizacionesOrden(id, placa) {
             : (c.vencida ? 'Vencida sin respuesta' : `Esperando respuesta, vence ${fechaCorta(c.vence)}`);
         const acciones = c.estado === 'pendiente' ? `<div class="cot-envio">
                 ${!c.vencida ? `<button type="button" class="btn-chico" onclick="reenviarCotizacion(${n})">Reenviar</button>` : ''}
-                <button type="button" class="btn-chico" onclick='anularCotizacion(${JSON.stringify(String(c.id))}, ${JSON.stringify(id)}, ${JSON.stringify(placa)})'>Anular</button></div>` : '';
+                <button type="button" class="btn-chico" onclick='anularCotizacion(${valorEnAtributo(String(c.id))}, ${valorEnAtributo(id)}, ${valorEnAtributo(placa)})'>Anular</button></div>` : '';
         return respuestaCotizacionHTML({
             id: c.id, total: c.total, total_aprobado: c.total_aprobado, n_items: c.n_items, n_aprobados: c.n_aprobados,
             respondida: c.estado === 'respondida', estadoTexto,
