@@ -5,6 +5,7 @@
 // archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
 
+import { avisoAlertaRegistroHTML, mostrarConfirmacionAlerta } from './alertas-clientes.js';
 import { cabeceraAuth, listaMaterialesHTML } from './catalogo-servicios.js';
 import { agregarMensajeUsuario, estadoConexionGeor, mostrarNotificacion, quitarContextoPlaca, recordarMensajeUsuario } from './chat-geor.js';
 import { generarImagenFactura } from './comprobantes.js';
@@ -284,6 +285,13 @@ export async function manejarRespuestaRegistro(res, data, desdeModal, decisionCi
         return;
     }
 
+    // Cliente con alerta interna: no se guardó nada; se muestra la alerta y se
+    // pide confirmar explícitamente (el backend vuelve a validar al reenviar)
+    if (data.status === "confirmar_alerta") {
+        mostrarConfirmacionAlerta(data, (r, d) => manejarRespuestaRegistro(r, d, true));
+        return;
+    }
+
     // Mismo mensaje por 2.ª vez: no se guardó nada; se pregunta antes de reenviar
     if (data.status === "confirmar_repetido") {
         mostrarConfirmacionRepetido(ultimoTextoEnviado, data.mensaje_bd);
@@ -326,7 +334,11 @@ export async function manejarRespuestaRegistro(res, data, desdeModal, decisionCi
 
     if (data.status === "éxito") {
         inputTexto.value = "";
-        if (decisionCierre === 'cerrar') {
+        if (data.alerta_aviso?.length) {
+            // Avance o cierre de la orden de un cliente con alerta: recordatorio que no bloquea
+            mostrarModal({ tipo: 'warning', titulo: decisionCierre === 'cerrar' ? 'Orden cerrada: cliente con alerta' : 'Registrado: cliente con alerta',
+                           mensaje: avisoAlertaRegistroHTML(data.alerta_aviso) });
+        } else if (decisionCierre === 'cerrar') {
             mostrarModal({ tipo: 'success', titulo: 'Orden cerrada', mensaje: 'La orden se está cerrando y el cobro aparecerá en el cuadre de caja.' });
         } else if (decisionCierre === 'abierta') {
             mostrarModal({ tipo: 'success', titulo: 'Orden actualizada', mensaje: 'Se agregaron los trabajos y la orden <b>sigue abierta</b>.' });

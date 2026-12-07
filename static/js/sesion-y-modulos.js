@@ -20,6 +20,10 @@ import { reiniciarBusquedaVehiculos } from './vehiculos-clientes.js';
 // Todo elemento con data-modulo="clave" se muestra solo si ese módulo está activo.
 // ==========================================================================
 let modulosTaller = null;      // null = aún no se sabe -> no se oculta nada
+// Rol del usuario en su taller ('jefe' | 'supervisor'). Solo decide qué botones
+// se muestran: el backend verifica el rol en cada acción.
+let rolTaller = null;
+export const rolUsuario = () => rolTaller;
 let promesaModulos = null;     // se resuelve cuando ya se conocen los módulos
 
 export function moduloActivo(clave) {
@@ -76,6 +80,7 @@ async function cargarDatosTaller() {
         localStorage.setItem("nombre_taller_actual", data.nombre_taller); 
         // Módulos que incluye el plan del taller
         modulosTaller = Array.isArray(data.modulos) ? data.modulos : null;
+        rolTaller = data.rol || null;
         
         // Nombre del taller en la barra superior (como texto: nunca como HTML)
         banner.textContent = data.nombre_taller || '';
@@ -161,6 +166,7 @@ export function cerrarSesion() {
     localStorage.removeItem("taller_token");
     // El próximo usuario puede ser de otro taller con otro plan
     modulosTaller = null;
+    rolTaller = null;
     promesaModulos = null;
     document.body.classList.remove('modulos-listos');
     document.getElementById("app-container").style.display = "none";

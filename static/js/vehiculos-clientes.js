@@ -5,6 +5,7 @@
 // archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
 
+import { botonNuevaAlertaHTML, distintivoAlertaHTML, franjaAlertasFichaHTML } from './alertas-clientes.js';
 import { cabeceraAuth } from './catalogo-servicios.js';
 import { usarPlaca } from './chat-geor.js';
 import { generarImagenFactura } from './comprobantes.js';
@@ -130,7 +131,7 @@ function filaVehiculoListaHTML(r) {
             <b>${e(r.cliente || 'Sin cliente registrado')}</b>
             <span class="separados">${[img ? r.placa : null, r.modelo, r.telefono].filter(Boolean).map(x => `<span>${e(x)}</span>`).join('') || '&nbsp;'}</span>
         </span>
-        <span class="resultado-fecha">${r.en_taller
+        <span class="resultado-fecha">${distintivoAlertaHTML(r.alerta)}${r.en_taller
             ? '<span class="badge-estado estado-pendiente">En taller</span>'
             : `<b>${fechaCorta(r.ultima_visita)}</b>${r.visitas ? `<span>${r.visitas} ${r.visitas === 1 ? 'visita' : 'visitas'}</span>` : ''}`}</span>
     </button>`;
@@ -339,7 +340,10 @@ async function renderFichaVehiculo(f) {
             ${d.whatsapp ? `<a class="btn-chico" href="https://wa.me/${e(d.whatsapp)}" target="_blank" rel="noopener">
                 ${icono('<path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z"/>')}WhatsApp</a>` : ''}
             ${tel ? `<a class="btn-chico" href="tel:${e(tel)}">${icono('<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>')}Llamar</a>` : ''}
+            ${(f.alertas || []).length ? '' : botonNuevaAlertaHTML(f)}
         </div>
+
+        ${franjaAlertasFichaHTML(f.alertas)}
 
         <div class="det-bloque ficha-dueno">
             <span class="avatar-tecnico" style="--tono:#8B5CF6">${e(String(d.nombre || '?').trim().charAt(0).toUpperCase())}</span>
@@ -408,6 +412,15 @@ export function descargarOrdenFicha(id) {
     const orden = ordenesFichaActual[id];
     if (orden) generarImagenFactura(orden);
 }
+
+// Una alerta se creó, cambió o se desactivó: se actualizan la ficha abierta y los distintivos
+window.addEventListener('alertas-cambiaron', () => {
+    vehiculosResumen = null;
+    if (placaActivaVehiculos && document.getElementById('vista-vehiculos')?.style.display !== 'none') {
+        abrirFichaVehiculo(placaActivaVehiculos);
+        cargarResumenVehiculos();
+    }
+});
 
 // Al cerrar sesión se olvida la búsqueda y la ficha abierta
 export function reiniciarBusquedaVehiculos() {

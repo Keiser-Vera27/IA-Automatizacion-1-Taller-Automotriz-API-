@@ -73,6 +73,7 @@ export function mostrarModal({ tipo = 'info', titulo = '', mensaje = '', detalle
     const btnOk = document.getElementById('modal-btn-ok');
     btnOk.textContent = 'OK';
     btnOk.disabled = false;
+    btnOk.classList.remove('precaucion');   // lo pone la confirmación de una alerta de cliente
     btnOk.onclick = cerrarModal;
     btnOk.hidden = cargando;
     overlay.dataset.bloqueado = cargando ? '1' : '';

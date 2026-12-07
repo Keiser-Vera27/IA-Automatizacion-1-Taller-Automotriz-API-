@@ -3959,3 +3959,119 @@ html[data-theme="dark"] #modal-aviso .tabla-ajuste th, html[data-theme="dark"] #
 #modal-aviso .tabla-ajuste th { font-weight: 600; }
 #modal-aviso .tabla-ajuste .antes { opacity: 0.7; text-decoration: line-through; }
 #modal-aviso .ajuste-nota { margin: 0; font-size: 0.8125rem; opacity: 0.8; }
+
+/* ==================================================================
+   ALERTAS INTERNAS DE CLIENTES ("lista negra")
+   Color de peligro (rosa en oscuro, rojo en claro): los tokens --peligro
+   ya están definidos para ambos temas con contraste AA. La coincidencia
+   débil (solo por nombre) usa ámbar y borde punteado: "verificar", no "seguro".
+   El estado nunca va solo por color: siempre con texto.
+   ================================================================== */
+.badge-estado.estado-alerta { background: var(--peligro-fondo); color: var(--peligro); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--peligro) 45%, transparent); }
+.badge-estado.estado-alerta.debil { background: var(--aviso-fondo); color: var(--aviso); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--aviso) 45%, transparent); border: 1px dashed transparent; }
+.tv-alerta { margin-top: 4px; }
+.tv-fila-lista .lado .estado-alerta { margin-bottom: 4px; }
+.resultado-fecha .estado-alerta { margin-bottom: 4px; }
+
+/* Botones */
+.btn-chico.btn-alerta { color: var(--peligro); border-color: color-mix(in srgb, var(--peligro) 40%, transparent); }
+.btn-chico.btn-alerta:hover { background: var(--peligro-fondo); color: var(--peligro); }
+.btn-chico.peligro { color: var(--peligro); border-color: color-mix(in srgb, var(--peligro) 40%, transparent); }
+.btn-chico.peligro:hover { background: var(--peligro-fondo); }
+.veh-cabecera-acciones { display: flex; align-items: center; gap: var(--e-2); flex-wrap: wrap; justify-content: flex-end; }
+.veh-cabecera-acciones .btn-chico { height: 40px; padding: 0 14px; border-radius: 999px; }
+
+/* Franja de alerta (ficha y confirmación de ingreso) */
+.alerta-cliente {
+    margin: var(--e-3) 0; padding: 14px 16px; border-radius: 16px; text-align: left;
+    background: var(--peligro-fondo); border: 1px solid color-mix(in srgb, var(--peligro) 35%, transparent);
+    border-left: 4px solid var(--peligro); color: var(--tinta);
+    animation: aparece var(--mov-estandar, 240ms) var(--curva-entra, ease-out) both;
+}
+.alerta-cliente.grave { border-color: var(--peligro); border-left-width: 6px; }
+.alerta-cabecera { display: flex; align-items: center; gap: 12px; }
+.alerta-icono { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 10px;
+    background: color-mix(in srgb, var(--peligro) 18%, transparent); color: var(--peligro); }
+.alerta-icono .icono { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.alerta-titulos { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.alerta-titulos b { font-size: var(--t-m); color: var(--tinta); overflow-wrap: anywhere; }
+.alerta-etiqueta { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--peligro); }
+.alerta-deuda { display: flex; flex-direction: column; align-items: flex-end; flex: none; }
+.alerta-deuda span { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--tinta-3); }
+.alerta-deuda b { font-size: var(--t-l); color: var(--peligro); }
+.alerta-motivo { margin: 10px 0 6px; font-size: var(--t-s); color: var(--tinta); line-height: 1.45; }
+.alerta-meta { font-size: var(--t-xs); color: var(--tinta-2); }
+.alerta-nota { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; font-size: var(--t-xs); line-height: 1.45;
+    background: var(--aviso-fondo); color: var(--aviso); }
+.alerta-recomendaciones { margin-top: 10px; font-size: var(--t-xs); color: var(--tinta-2); }
+.alerta-recomendaciones > span { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--tinta-3); }
+.alerta-recomendaciones ul { margin: 4px 0 0; padding-left: 18px; line-height: 1.5; }
+.alerta-acciones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.alerta-acciones .btn-chico { min-height: 36px; }
+.alerta-confirmada { display: inline-flex; align-items: center; font-size: var(--t-xs); color: var(--tinta-3); }
+
+/* Textos del modal */
+#modal-aviso .alerta-intro, #modal-aviso .alerta-pie { margin: 0 0 8px; font-size: var(--t-s); text-align: left; color: var(--tinta-2); line-height: 1.45; }
+#modal-aviso .alerta-pie { margin-top: 10px; font-size: var(--t-xs); color: var(--tinta-3); }
+.alerta-aviso-registro { text-align: left; font-size: var(--t-s); line-height: 1.45; }
+.alerta-aviso-registro p { margin: 0 0 4px; }
+.alerta-aviso-registro ul { margin: 0 0 8px; padding-left: 18px; color: var(--tinta-2); }
+
+/* Formulario */
+.campo-faltante.campo-ancho, .modal-formulario .campo-ancho { grid-column: 1 / -1; }
+.alerta-datos { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 10px 12px; border: 1px solid var(--linea-fuerte); border-radius: 12px; }
+.alerta-datos legend { padding: 0 4px; font-size: var(--t-xs); font-weight: 600; color: var(--tinta-2); }
+.alerta-dato { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: var(--t-s); color: var(--tinta); cursor: pointer; }
+.alerta-dato input { width: 18px; height: 18px; accent-color: var(--marca, #7030EF); flex: none; }
+.alerta-separador { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--linea); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--tinta-3); }
+.campo-faltante textarea { resize: vertical; min-height: 72px; }
+
+/* Detalle de una alerta */
+.alerta-detalle { text-align: left; }
+.alerta-detalle h3 { margin: 16px 0 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--tinta-3); }
+.alerta-resumen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.alerta-deuda-linea { font-size: var(--t-s); color: var(--tinta-2); }
+.alerta-deuda-linea b { color: var(--peligro); }
+.alerta-lista-datos, .alerta-incidentes, .alerta-bitacora { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.alerta-lista-datos li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 10px; background: var(--superficie-2); font-size: var(--t-s); }
+.alerta-lista-datos .btn-icono { width: 32px; height: 32px; }
+.alerta-incidente { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--linea-fuerte); background: var(--superficie-2); }
+.alerta-incidente.historico { opacity: .7; border-style: dashed; }
+.alerta-incidente p { margin: 6px 0; font-size: var(--t-s); line-height: 1.45; overflow-wrap: anywhere; }
+.ai-cabecera { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--t-s); }
+.ai-fecha { color: var(--tinta-3); font-size: var(--t-xs); }
+.ai-monto { margin-left: auto; font-weight: 650; color: var(--peligro); }
+.ai-meta { font-size: var(--t-xs); color: var(--tinta-3); margin-bottom: 6px; }
+.alerta-bitacora li { display: flex; justify-content: space-between; gap: 10px; font-size: var(--t-xs); color: var(--tinta-2); padding: 4px 0; border-bottom: 1px solid var(--linea); }
+.alerta-bitacora li > span:last-child { color: var(--tinta-3); white-space: nowrap; }
+.alerta-historial { margin-top: 14px; }
+.alerta-historial summary { cursor: pointer; font-size: var(--t-xs); font-weight: 600; color: var(--tinta-2); min-height: 32px; display: flex; align-items: center; }
+
+/* Lista de alertas */
+.alerta-lista-cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.alerta-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.alerta-lista { display: flex; flex-direction: column; gap: 8px; max-height: min(55vh, 520px); overflow-y: auto; text-align: left; }
+.alerta-fila { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 14px;
+    border: 1px solid var(--linea-fuerte); background: var(--superficie-2); color: var(--tinta); text-align: left; cursor: pointer;
+    font: inherit; transition: background var(--mov-rapido, 140ms), border-color var(--mov-rapido, 140ms); }
+.alerta-fila:hover { background: var(--superficie-3); border-color: color-mix(in srgb, var(--peligro) 40%, transparent); }
+.alerta-fila:focus-visible { outline: 2px solid var(--marca, #7030EF); outline-offset: 2px; }
+.alerta-fila-datos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.alerta-fila-datos .separados { font-size: var(--t-xs); color: var(--tinta-3); }
+.alerta-fila-motivo { font-size: var(--t-xs); color: var(--tinta-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alerta-fila-lado { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: var(--t-xs); color: var(--tinta-3); flex: none; }
+
+@media (max-width: 700px) {
+    .veh-cabecera { flex-wrap: wrap; }
+    .veh-cabecera-acciones { width: 100%; justify-content: stretch; }
+    .veh-cabecera-acciones > * { flex: 1; justify-content: center; }
+    .alerta-cabecera { flex-wrap: wrap; }
+    .alerta-deuda { align-items: flex-start; flex-direction: row; gap: 6px; align-items: baseline; width: 100%; padding-left: 46px; }
+    .alerta-acciones .btn-chico { flex: 1 1 auto; justify-content: center; min-height: 40px; }
+    .alerta-bitacora li { flex-direction: column; gap: 2px; }
+}
+@media (prefers-reduced-motion: reduce) { .alerta-cliente { animation: none; } }
+/* "Continuar de todos modos" pese a una alerta: acción con riesgo, no principal */
+html[data-theme] .modal-btn-ok.precaucion { background: transparent; color: var(--peligro); border: 1px solid color-mix(in srgb, var(--peligro) 55%, transparent); box-shadow: none; }
+html[data-theme] .modal-btn-ok.precaucion:hover { background: var(--peligro-fondo); transform: none; box-shadow: none; }
+html[data-theme] .modal-btn-ok.precaucion:disabled { opacity: .55; cursor: not-allowed; }

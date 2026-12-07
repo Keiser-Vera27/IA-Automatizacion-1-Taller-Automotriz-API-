@@ -104,6 +104,8 @@ Todos están en `static/style.css` y se ven en `guia-estilos.html`.
 | Placa | `.placa` (`.chica`) | Identificador del vehículo, siempre así |
 | Datos separados | `.separados > span` | Varios datos en una línea (pone el punto entre ellos) |
 | Modal | `mostrarModal({...})` | Resultados y confirmaciones (nunca `alert` ni `confirm`) |
+| Alerta de cliente | `.badge-estado.estado-alerta` (`.debil` = solo por nombre), franja `.alerta-cliente` (`.grave` = requiere jefe) | Cliente con antecedentes. Color de peligro, siempre con texto. Solo personal: nunca en comprobantes ni cotizaciones |
+| Acción con riesgo en un modal | `.modal-btn-ok.precaucion` | "Continuar de todos modos": sin holográfico y con el foco inicial en "Cancelar" |
 | Hoja inferior | `.srv-hoja` | Formularios en el celular |
 
 **Reglas de contenido**
