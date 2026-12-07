@@ -19,6 +19,7 @@ from backend.repositorios import (
     reparaciones as repo_reparaciones,
 )
 from backend.servicios import ajustes_inventario
+from backend.servicios import alertas as servicio_alertas
 from backend.servicios.cola import ESTADO_COLA_INCOMPLETO
 from backend.servicios.garantias import calcular_garantia
 from backend.servicios.materiales import (
@@ -135,6 +136,9 @@ def aplicar_reparacion(d: dict, ctx: ContextoMensaje) -> Desenlace:
 
     if aplicada.reparacion_id:
         _registrar_materiales_y_cobro(d, ctx, aplicada, cierra)
+        # Si el ingreso se confirmó pese a una alerta del cliente, la constancia
+        # queda enlazada a la orden creada (no hace nada si no hubo alerta)
+        servicio_alertas.enlazar_orden(ctx.taller_id, ctx.id_msj, aplicada.reparacion_id)
     return desenlace
 
 

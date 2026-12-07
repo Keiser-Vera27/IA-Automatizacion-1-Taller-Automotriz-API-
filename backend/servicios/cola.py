@@ -49,10 +49,10 @@ def verificar_borrador(token: str, taller_id) -> dict:
     return datos
 
 def encolar_registro(cliente, taller_id, texto: str, tiempo: str, resultado: dict | None):
-    """Guarda el mensaje en la cola como Pendiente. Si ya viene validado, se
-    guarda también lo extraído (el trabajador no vuelve a llamar a la IA)."""
+    """Guarda el mensaje en la cola como Pendiente y devuelve su id. Si ya viene
+    validado, se guarda también lo extraído (el trabajador no vuelve a llamar a la IA)."""
     fila = {"taller_id": taller_id, "texto": texto, "fecha_hora": tiempo, "estado": "Pendiente"}
-    repo_cola.encolar(cliente, fila, resultado)
+    return repo_cola.encolar(cliente, fila, resultado)
 
 def obtener_datos_pre_extraidos(msj: dict) -> dict | None:
     """Datos ya validados que vienen con el mensaje de la cola (o None)."""

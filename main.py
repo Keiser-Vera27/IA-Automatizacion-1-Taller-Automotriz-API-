@@ -23,6 +23,7 @@ from fastapi.staticfiles import StaticFiles
 
 from backend.api import (
     admin,
+    alertas,
     auth,
     cotizaciones,
     inventario,
@@ -75,7 +76,7 @@ app.mount("/landing", StaticFiles(directory="static/landing"), name="landing")
 
 # Rutas por área del negocio (el orden se conserva del archivo original).
 for modulo in (auth, admin, mensajes, taller, reportes, ordenes, vehiculos,
-               cotizaciones, inventario, servicios, publico):
+               cotizaciones, inventario, servicios, alertas, publico):
     app.include_router(modulo.router)
 
 # Auto-recuperación de la cola: se revisa sola cada 3 minutos.

@@ -18,6 +18,7 @@ from backend.core.normalizacion import (
 )
 from backend.core.tiempo import _iso, fecha_ecuador, ZONA_ECUADOR
 from backend.repositorios import reparaciones as repo_reparaciones
+from backend.servicios import alertas as servicio_alertas
 from backend.servicios.ordenes import (
     ESTADO_CERRADO_SIN_COBRO,
     MOTIVOS_CIERRE_SIN_COBRO,
@@ -82,6 +83,8 @@ def buscar(q: str, taller_id):
     resultados = sorted(por_placa.values(), key=lambda r: str(r["ultima_visita"] or ""), reverse=True)[:20]
     for r in resultados:
         r["ultima_visita"] = r["ultima_visita"].isoformat() if r["ultima_visita"] else None
+    # Distintivo de alerta del cliente (una consulta para todos los resultados)
+    servicio_alertas.marcar_filas(taller_id, resultados)
     return {"resultados": resultados}
 
 
@@ -119,6 +122,7 @@ def resumen(taller_id):
     vehiculos = sorted(por_placa.values(), key=lambda r: str(r["ultima_visita"] or ""), reverse=True)
     for r in vehiculos[:MAX_VEHICULOS_RESUMEN]:
         r["ultima_visita"] = r["ultima_visita"].isoformat() if r["ultima_visita"] else None
+    servicio_alertas.marcar_filas(taller_id, vehiculos[:MAX_VEHICULOS_RESUMEN])
     return {
         "cifras": {"vehiculos": len(por_placa), "en_taller": sum(1 for r in vehiculos if r["en_taller"]),
                    "garantias_activas": garantias, "visitas_mes": visitas_mes},
@@ -207,5 +211,11 @@ def ficha(placa: str, taller_id):
         o["_trabajos"] = trabajos
         o["_motivo_cierre"] = MOTIVOS_CIERRE_SIN_COBRO.get(o.get("motivo_cierre") or "", "") if o.get("estado") == ESTADO_CERRADO_SIN_COBRO else ""
 
+    # ---- Alertas internas del cliente (solo personal del taller; nunca en comprobantes)
+    # Se busca por la placa y por los datos del dueño ACTUAL. Si la alerta
+    # coincide solo por la placa, la página avisa que el dueño pudo cambiar.
+    alertas = servicio_alertas.alertas_de_orden(taller_id, {
+        "vehiculo": placa, "cliente": dueno["nombre"], "cedula": dueno["cedula"], "telefono": dueno["telefono"]})
+
     return {"vehiculo": vehiculo, "dueno": dueno, "resumen": resumen, "garantias": garantias, "ordenes": ordenes,
-            "truncado": len(ordenes) >= MAX_ORDENES_FICHA}
+            "truncado": len(ordenes) >= MAX_ORDENES_FICHA, "alertas": alertas}

@@ -3,6 +3,8 @@ Autenticación y aislamiento multi-taller: valida el token, obtiene el
 taller del usuario, revisa la suscripción y entrega un cliente con sus permisos.
 """
 
+from dataclasses import dataclass
+
 from fastapi import HTTPException, Request
 
 from backend.core.tiempo import hoy_ecuador_str
@@ -12,7 +14,46 @@ from backend.repositorios import talleres, usuarios
 # DEPENDENCIA DE SEGURIDAD (ESCUDO MULTI-TENANT)
 # ==============================================================================
 
+# Roles dentro de un taller (app_metadata.rol, que solo escribe el administrador).
+# Un rol desconocido o ausente se trata como el de MENOS permisos.
+ROLES_TALLER = ("jefe", "supervisor")
+
+
+@dataclass(frozen=True)
+class UsuarioTaller:
+    """Quién hace la petición. Sale del token verificado, nunca del navegador."""
+    id: str
+    email: str | None
+    rol: str
+    taller_id: str
+
+    @property
+    def es_jefe(self) -> bool:
+        return self.rol == "jefe"
+
+
 def obtener_cliente_seguro(request: Request):
+    cliente, taller_id, _ = obtener_sesion(request)
+    return cliente, taller_id
+
+
+def obtener_sesion(request: Request):
+    """Como obtener_cliente_seguro, y además devuelve el usuario (id, correo y rol)
+    para las acciones que registran quién hizo qué. Se valida una sola vez por petición."""
+    guardada = getattr(request.state, "sesion_taller", None)
+    if guardada:
+        return guardada
+    sesion = _validar_sesion(request)
+    request.state.sesion_taller = sesion
+    return sesion
+
+
+def exigir_jefe(usuario: UsuarioTaller, accion: str = "hacer esto") -> None:
+    if not usuario.es_jefe:
+        raise HTTPException(status_code=403, detail=f"Solo el jefe del taller puede {accion}.")
+
+
+def _validar_sesion(request: Request):
     auth_header = request.headers.get("Authorization")
     if not auth_header or not auth_header.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Falta el Pase VIP (Token)")
@@ -50,8 +91,11 @@ def obtener_cliente_seguro(request: Request):
             raise HTTPException(status_code=402, detail=mensaje_amable)
 
     cliente_seguro = usuarios.cliente_del_usuario(token)
-
-    return cliente_seguro, taller_id
+    rol = (usuario.app_metadata or {}).get("rol")
+    usuario_taller = UsuarioTaller(id=str(getattr(usuario, "id", "") or ""), email=getattr(usuario, "email", None),
+                                   rol=rol if rol in ROLES_TALLER else "supervisor",
+                                   taller_id=str(taller_id))
+    return cliente_seguro, taller_id, usuario_taller
 
 
 def obtener_superadmin(request: Request) -> str:
