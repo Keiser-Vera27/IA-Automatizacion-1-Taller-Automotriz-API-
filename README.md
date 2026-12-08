@@ -84,6 +84,45 @@ módulo importa lo que usa y exporta solo lo necesario; `main.js` expone al HTML
 - **Archivos:** el Excel subido tiene un límite de 5 MB y los Excel generados
   no permiten fórmulas inyectadas en los textos.
 - **Dependencias:** versiones fijas; `pip-audit -r requirements.txt` las revisa.
+- **Secretos:** ninguna clave vive en el código; todas se leen de variables de
+  entorno. Gitleaks revisa cada PR (`.github/workflows/escaneo-secretos.yml`) y,
+  en local, cada commit (`.pre-commit-config.yaml`). Ver "Configuración del
+  entorno" más abajo.
+
+## Configuración del entorno
+
+### Variables
+
+| Variable | Obligatoria | Uso |
+|---|---|---|
+| `SUPABASE_URL` | Sí | URL del proyecto de Supabase |
+| `SUPABASE_SERVICE_ROLE_KEY` | Sí | Llave maestra del backend. **Solo servidor**: nunca en el frontend, en chats ni en capturas |
+| `SUPABASE_ANON_KEY` | Sí | Llave pública para iniciar sesión y crear clientes con permisos del usuario |
+| `GROQ_API_KEY` | Sí | Proveedor principal de IA (Geor IA) |
+| `DEEPSEEK_API_KEY` | No | Proveedor de IA de respaldo |
+| `URL_PUBLICA` | No | Dirección fija para los links de cotización |
+| `WHATSAPP_DEMO` | No | WhatsApp de ventas de la landing (dígitos con código de país; vacío = sin botón) |
+| `ORIGENES_PERMITIDOS` | No | Dominios extra permitidos por CORS, separados por comas |
+| `PORT` | No | Puerto local (8000 por defecto). En Render lo define la plataforma |
+
+### Entorno local
+
+1. `cp .env.example .env` y completa los valores. `.env` está en `.gitignore`:
+   nunca lo fuerces con `git add -f`.
+2. Activa la revisión de secretos antes de cada commit (una vez por clon):
+   `pip install pre-commit && pre-commit install`.
+
+### Despliegue en Render
+
+Las mismas variables se configuran en Render → servicio → **Environment**
+(nunca en archivos del repositorio). Al cambiar una clave, actualízala allí y
+vuelve a desplegar.
+
+### Si una clave se filtra
+
+Borrarla del repositorio **no la invalida**. Primero revócala o rótala en el
+servicio que la emitió (Supabase → Project Settings → API keys; Groq y DeepSeek →
+consola de API keys), actualiza Render y solo después limpia el repositorio.
 
 ## Ejecución local
 

@@ -1,20 +1,57 @@
-# Ignorar el entorno virtual
+# ==============================================================================
+# Entornos virtuales y dependencias
+# ==============================================================================
 venv/
+.venv/
 env/
+node_modules/
 
-# Ignorar variables de entorno (¡AQUÍ ESTÁ TU API KEY, NO SE DEBE SUBIR!)
+# ==============================================================================
+# Variables de entorno y credenciales (NUNCA se suben)
+# ==============================================================================
 .env
 # Cualquier variante (.env.local, .env.produccion...), menos la plantilla sin valores
 .env.*
 !.env.example
-# Llaves y certificados
+# Llaves, certificados y archivos de credenciales
 *.pem
 *.key
+*.p12
+*.pfx
+credenciales*.json
+service-account*.json
+.secrets/
 
-# Ignorar bases de datos locales y carpetas de Excel para no exponer datos reales del taller
+# ==============================================================================
+# Datos reales de talleres y clientes (bases locales, respaldos, exportaciones)
+# ==============================================================================
 *.db
+*.sqlite
+*.sqlite3
+*.dump
+*.sql.gz
+*.bak
 respaldos_excel/
+respaldos/
+backups/
+exportaciones/
+# Exportaciones sueltas en la raíz del proyecto (Excel/CSV descargados de la app).
+# Solo la raíz: los CSV de .claude/skills y los Excel de prueba siguen versionados.
+/*.csv
+/*.xlsx
+/*.xls
 
-# Ignorar archivos temporales de Python
+# ==============================================================================
+# Logs, cachés y temporales
+# ==============================================================================
+*.log
+logs/
 __pycache__/
 *.pyc
+.pytest_cache/
+.coverage
+htmlcov/
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
