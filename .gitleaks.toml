@@ -1,0 +1,15 @@
+# Configuración de Gitleaks para Oficial de Registros.
+# Usa todas las reglas por defecto (Supabase/JWT, Groq, claves sk-, GitHub,
+# llaves privadas, etc.) y solo excluye librerías de terceros minificadas,
+# que generan falsos positivos y no contienen credenciales del proyecto.
+title = "Oficial de Registros"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Librerías de terceros minificadas (sin credenciales del proyecto)"
+paths = [
+  '''static/vendor/.*\.min\.js''',
+  '''static/vendor/.*\.umd(\.min)?\.js''',
+]

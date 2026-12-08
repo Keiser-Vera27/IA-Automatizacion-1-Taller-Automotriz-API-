@@ -1,0 +1,20 @@
+# Hooks locales: revisan cada commit ANTES de que salga de tu computador.
+# Instalación (una sola vez por clon):
+#   pip install pre-commit
+#   pre-commit install
+# Prueba manual sobre todo el repositorio:
+#   pre-commit run --all-files
+repos:
+  # Detecta claves y tokens en los archivos que vas a confirmar
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  # Bloquea archivos grandes accidentales (respaldos, exportaciones) y llaves privadas
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-added-large-files
+        args: ["--maxkb=1024"]
+      - id: detect-private-key
