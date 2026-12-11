@@ -511,9 +511,16 @@
                         <h1>Vehículos y clientes</h1>
                         <p>Historial de cada vehículo y su propietario.</p>
                     </div>
-                    <button type="button" class="btn btn-primario" onclick="registrarVehiculoDesdeVista()" title="Los vehículos se registran escribiéndole a Geor IA">
-                        <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Registrar vehículo
-                    </button>
+                    <div class="veh-cabecera-acciones">
+                        <!-- Alertas internas de clientes: solo personal; se oculta si el plan no incluye el módulo -->
+                        <button type="button" class="btn-chico btn-alerta" data-modulo="alertas_clientes" data-solo-supervisor onclick="abrirListaAlertas()"
+                                title="Clientes con antecedentes (información interna del taller)">
+                            <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.5 20h19z"/><path d="M12 10v4"/><path d="M12 17.5h.01"/></svg>Alertas de clientes
+                        </button>
+                        <button type="button" class="btn btn-primario" onclick="registrarVehiculoDesdeVista()" title="Los vehículos se registran escribiéndole a Geor IA">
+                            <svg class="icono" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Registrar vehículo
+                        </button>
+                    </div>
                 </header>
 
                 <div id="veh-cifras" class="veh-cifras" aria-live="polite"></div>

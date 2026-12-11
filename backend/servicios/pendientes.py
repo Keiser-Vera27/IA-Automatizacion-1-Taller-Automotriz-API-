@@ -6,6 +6,7 @@ garantías y cotizaciones, para el panel principal.
 from backend.core.normalizacion import normalizar_kilometraje
 from backend.core.tiempo import limites_dia_ecuador
 from backend.repositorios import reparaciones as repo_reparaciones
+from backend.servicios import alertas as servicio_alertas
 from backend.servicios.cotizaciones import resumen_cotizaciones_de_ordenes
 from backend.servicios.garantias import _evaluar_garantia, buscar_garantias_lote
 from backend.servicios.modulos import modulo_activo
@@ -45,4 +46,7 @@ def vehiculos_en_taller(taller_id):
             if str(v["id"]) in cotizaciones:
                 v["cotizacion"] = cotizaciones[str(v["id"])]
 
-    return {"vehiculos": pendientes + terminados_hoy + sin_cobro_hoy}
+    vehiculos = pendientes + terminados_hoy + sin_cobro_hoy
+    # Distintivo de cliente con alerta en cada tarjeta (una sola consulta)
+    servicio_alertas.marcar_filas(taller_id, vehiculos, campo_placa="vehiculo")
+    return {"vehiculos": vehiculos}

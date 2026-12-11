@@ -125,3 +125,17 @@ async def iniciar_vigilancia_de_cola():
                 print(f" Error en el ciclo de auto-recuperación de la cola: {e}")
 
     asyncio.create_task(ciclo_de_vigilancia())
+    asyncio.create_task(ciclo_alertas())
+
+
+# Revisión anual de las alertas de clientes: desactiva (nunca borra) las alertas
+# con la revisión vencida más la gracia. La función es idempotente, así que se
+# corre al arrancar y cada 6 horas: si el servidor durmió, se pone al día solo.
+async def ciclo_alertas():
+    from backend.servicios.alertas import tarea_diaria
+    while True:
+        try:
+            await asyncio.to_thread(tarea_diaria)
+        except Exception as e:
+            print(f"[alertas] Error en la tarea diaria ({type(e).__name__})")
+        await asyncio.sleep(6 * 3600)

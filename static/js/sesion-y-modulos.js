@@ -20,6 +20,13 @@ import { reiniciarBusquedaVehiculos } from './vehiculos-clientes.js';
 // Todo elemento con data-modulo="clave" se muestra solo si ese módulo está activo.
 // ==========================================================================
 let modulosTaller = null;      // null = aún no se sabe -> no se oculta nada
+// Rol del usuario en su taller y su capacidad ('personal' | 'supervisor'; las
+// cuentas 'jefe' tienen capacidad de supervisor). Solo decide qué botones se
+// muestran: el backend y la base verifican la capacidad en cada acción.
+let rolTaller = null;
+let capacidadTaller = null;
+export const rolUsuario = () => rolTaller;
+export const esSupervisor = () => capacidadTaller === 'supervisor';
 let promesaModulos = null;     // se resuelve cuando ya se conocen los módulos
 
 export function moduloActivo(clave) {
@@ -29,6 +36,9 @@ export function moduloActivo(clave) {
 export function aplicarModulos() {
     document.querySelectorAll('[data-modulo]').forEach(el =>
         el.classList.toggle('modulo-oculto', !moduloActivo(el.dataset.modulo)));
+    // Botones de gestión que solo usa un supervisor (el backend igual lo exige)
+    document.querySelectorAll('[data-solo-supervisor]').forEach(el =>
+        el.classList.toggle('modulo-oculto', capacidadTaller !== null && !esSupervisor()));
     const texto = document.getElementById('texto_reporte');
     if (texto) {
         texto.placeholder = moduloActivo('consultas_ia')
@@ -76,6 +86,8 @@ async function cargarDatosTaller() {
         localStorage.setItem("nombre_taller_actual", data.nombre_taller); 
         // Módulos que incluye el plan del taller
         modulosTaller = Array.isArray(data.modulos) ? data.modulos : null;
+        rolTaller = data.rol || null;
+        capacidadTaller = data.capacidad || 'personal';
         
         // Nombre del taller en la barra superior (como texto: nunca como HTML)
         banner.textContent = data.nombre_taller || '';
@@ -161,6 +173,8 @@ export function cerrarSesion() {
     localStorage.removeItem("taller_token");
     // El próximo usuario puede ser de otro taller con otro plan
     modulosTaller = null;
+    rolTaller = null;
+    capacidadTaller = null;
     promesaModulos = null;
     document.body.classList.remove('modulos-listos');
     document.getElementById("app-container").style.display = "none";

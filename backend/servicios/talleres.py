@@ -17,8 +17,10 @@ from backend.servicios.modulos import (
 )
 
 
-def crear_taller_con_jefe(datos: NuevoTallerRequest):
-    """Crea el taller con su plan y su usuario jefe."""
+def crear_taller_con_jefe(datos: NuevoTallerRequest, admin_id: str | None = None):
+    """Crea el taller con su plan y la cuenta del dueño. La cuenta nace como
+    "personal"; solo si el superadmin marcó "cuenta supervisora" se crea como
+    "supervisor". Nunca se asigna "jefe" a una cuenta nueva."""
     periodo = datos.periodo_facturacion or (datos.plan if datos.plan in PERIODOS_FACTURACION else "mensual")
     fila_taller = {
         "nombre": datos.nombre_taller,
@@ -44,16 +46,21 @@ def crear_taller_con_jefe(datos: NuevoTallerRequest):
 
     taller_id = taller_creado[0]["id"]
 
+    rol = "supervisor" if datos.cuenta_supervisora else "personal"
     try:
-        repo_usuarios.crear_usuario(datos.email_jefe, datos.password_jefe, taller_id, "jefe")
+        usuario_id = repo_usuarios.crear_usuario(datos.email_jefe, datos.password_jefe, taller_id, rol)
     except Exception as e:
         return {
             "status": "parcial",
             "taller_id": taller_id,
-            "mensaje": f"Taller creado, pero el usuario jefe falló: {e}."
+            "mensaje": f"Taller creado, pero la cuenta del dueño falló: {e}."
         }
 
-    return {"status": "éxito", "taller_id": taller_id, "mensaje": f"Taller '{datos.nombre_taller}' creado."}
+    # Import local: evita un ciclo (usuarios_taller importa repositorios de talleres)
+    from backend.servicios.usuarios_taller import registrar_creacion
+    aviso = registrar_creacion(admin_id, usuario_id, taller_id, f"Cuenta del dueño al crear el taller, como {rol}")
+    return {"status": "éxito", "taller_id": taller_id, "rol": rol, "aviso": aviso,
+            "mensaje": f"Taller '{datos.nombre_taller}' creado."}
 
 
 def actualizar_datos_taller(taller_id: str, datos: ActualizarTallerRequest, admin_email):

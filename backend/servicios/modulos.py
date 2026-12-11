@@ -61,6 +61,11 @@ MODULOS: dict[str, dict] = {
         "descripcion": "Presupuestos que el cliente aprueba o rechaza línea por línea desde un link por WhatsApp.",
         "requiere": [],
     },
+    "alertas_clientes": {
+        "nombre": "Alertas de clientes",
+        "descripcion": "Lista interna de clientes con antecedentes (no pagan, disputan precios...) con aviso al volver.",
+        "requiere": [],
+    },
 }
 
 PERIODOS_FACTURACION = ("mensual", "trimestral", "anual")

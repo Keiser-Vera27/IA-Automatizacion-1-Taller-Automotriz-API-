@@ -188,3 +188,67 @@ def _num(v) -> str:
     """1.0 -> '1', 2.5 -> '2.5' (para mostrar cantidades)."""
     v = float(v or 0)
     return str(int(v)) if v.is_integer() else f"{v:g}"
+
+
+# ==============================================================================
+# IDENTIFICADORES DE ALERTAS DE CLIENTES
+# ==============================================================================
+# Una alerta reconoce al cliente por datos normalizados (no hay tabla de
+# clientes: los datos viven en cada orden). Aquí se deja cada dato en UN solo
+# formato, el mismo que exige la base (alerta_identificadores_formato_ck),
+# para que "091-234-5678", "+593 99..." o "ABC-1234" coincidan siempre.
+TIPOS_IDENTIFICADOR = ("cedula", "telefono", "placa", "nombre")
+
+
+def identificador_normalizado(tipo: str, valor) -> str | None:
+    """Valor listo para comparar, o None si no sirve para reconocer a nadie.
+    - cedula:   10 o 13 dígitos (cédula o RUC); se recupera el 0 inicial perdido.
+                La marca "no quiso dar cédula" (0000000000) no identifica a nadie.
+    - telefono: celular 09xxxxxxxx o convencional 0Xxxxxxxx (acepta +593).
+    - placa:    mayúsculas, sin espacios ni guiones, 3 a 8 caracteres.
+    - nombre:   minúsculas sin tildes, al menos nombre y apellido."""
+    texto = str(valor or "").strip()
+    if not texto:
+        return None
+    if tipo == "cedula":
+        # Solo una cédula o RUC con estructura y dígito verificador válidos
+        # identifica a alguien (misma regla que _identificacion_ec_valida en la base).
+        limpio, error = validar_identificacion_ec(texto)
+        if error or not limpio.isdigit() or len(limpio) not in (10, 13) or limpio == SIN_CEDULA:
+            return None
+        return limpio
+    if tipo == "telefono":
+        numero, valido = normalizar_telefono_ec(texto)
+        return numero if valido else None
+    if tipo == "placa":
+        placa = normalizar_placa(texto)
+        return placa if re.fullmatch(r"[A-Z0-9]{3,8}", placa or "") else None
+    if tipo == "nombre":
+        nombre = re.sub(r"[^a-z ]", " ", _sin_tildes(texto))
+        nombre = re.sub(r"\s+", " ", nombre).strip()
+        if len(nombre.split(" ")) < 2 or not 5 <= len(nombre) <= 120:
+            return None
+        return nombre
+    return None
+
+
+def sufijo8_de_telefono(valor) -> str | None:
+    """Últimos 8 dígitos de un teléfono que NO se pudo normalizar completo
+    (p. ej. le falta un dígito o vino con otro prefijo). Es una pista auxiliar:
+    nunca atribuye una alerta, solo produce "posible coincidencia"."""
+    if identificador_normalizado("telefono", valor):
+        return None              # si el número es completo, se busca el completo
+    digitos = re.sub(r"\D", "", str(valor or ""))
+    return digitos[-8:] if len(digitos) >= 8 else None
+
+
+def identificadores_de(cliente=None, cedula=None, telefono=None, placa=None) -> dict[str, str]:
+    """Identificadores válidos de un cliente/orden: {"placa": "ABC1234", ...}.
+    Los que no sirven (vacíos, "S/C", sin cédula) simplemente no aparecen."""
+    datos = {"nombre": cliente, "cedula": cedula, "telefono": telefono, "placa": placa}
+    salida = {}
+    for tipo, valor in datos.items():
+        normal = identificador_normalizado(tipo, valor)
+        if normal:
+            salida[tipo] = normal
+    return salida

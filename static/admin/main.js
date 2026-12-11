@@ -13,6 +13,7 @@ import { abrirMenuTaller, cerrarMenuTaller, elegirPeriodoIngresos, irARegistrarT
 import { actualizarFormularioPago, modalRegistrarPago } from './pagos.js';
 import { abrirFicha360, abrirMonitorIA, cerrarVista360, filtrarTalleres, modalAgregarUsuario, modalNuevoTaller, pintarListaTalleres, reactivar, suspender } from './talleres.js';
 import { cargarColaIA, filtrarCola, reprocesarMensaje } from './monitor-ia.js';
+import { ejecutarEliminacionAlerta, modalAlertasPlataforma, modalCambiarRol, modalPoliticaAlertas, modalUsuariosTaller } from './usuarios-alertas.js';
 import { esc } from './planes-datos.js';
 import { ajustarFilaModulo, modalModulos, refrescarEtiquetasPlan } from './modulos-taller.js';
 import { ajustarDependencias, cambioEnPlan, descartarPlan, guardarPlan } from './planes.js';
@@ -28,6 +29,7 @@ Object.assign(window, {
     actualizarFormularioPago, modalRegistrarPago,
     abrirFicha360, abrirMonitorIA, cerrarVista360, filtrarTalleres, modalAgregarUsuario, modalNuevoTaller, pintarListaTalleres, reactivar, suspender,
     cargarColaIA, filtrarCola, reprocesarMensaje,
+    ejecutarEliminacionAlerta, modalAlertasPlataforma, modalCambiarRol, modalPoliticaAlertas, modalUsuariosTaller,
     esc,
     ajustarFilaModulo, modalModulos, refrescarEtiquetasPlan,
     ajustarDependencias, cambioEnPlan, descartarPlan, guardarPlan,

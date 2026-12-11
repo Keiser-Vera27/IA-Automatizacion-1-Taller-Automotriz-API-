@@ -15,21 +15,27 @@ FILTROS_COLA = {
 }
 
 
-def encolar(db, fila: dict, datos_extraidos: dict | None = None) -> None:
+def encolar(db, fila: dict, datos_extraidos: dict | None = None):
     """
-    Guarda un mensaje en la cola. Si ya viene validado, se guarda también lo
-    extraído (el trabajador no vuelve a llamar a la IA). Si la columna
-    datos_extraidos aún no existe (migración sin ejecutar), se guarda sin ella.
+    Guarda un mensaje en la cola y devuelve su id (o None si la base no lo
+    devolvió). Si ya viene validado, se guarda también lo extraído (el
+    trabajador no vuelve a llamar a la IA). Si la columna datos_extraidos aún
+    no existe (migración sin ejecutar), se guarda sin ella.
     """
     if datos_extraidos is not None:
         try:
-            db.table("cola_mensajes").insert({**fila, "datos_extraidos": datos_extraidos}).execute()
-            return
+            res = db.table("cola_mensajes").insert({**fila, "datos_extraidos": datos_extraidos}).execute()
+            return _id_insertado(res)
         except APIError as e:
             if "datos_extraidos" not in str(e):
                 raise
             print("Aviso: falta la columna cola_mensajes.datos_extraidos; se encola sin datos pre-extraídos.")
-    db.table("cola_mensajes").insert(fila).execute()
+    return _id_insertado(db.table("cola_mensajes").insert(fila).execute())
+
+
+def _id_insertado(respuesta):
+    datos = getattr(respuesta, "data", None)
+    return datos[0].get("id") if isinstance(datos, list) and datos else None
 
 
 def reclamar_pendientes(cantidad: int = 20, max_intentos: int = 3) -> list[dict]:

@@ -5,6 +5,7 @@
 // archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
 
+import { distintivoAlertaHTML } from './alertas-clientes.js';
 import { mostrarNotificacion, usarPlaca } from './chat-geor.js';
 import { trabajosTarjetaHTML } from './cierre-ordenes.js';
 import { estadoCotizacionHTML } from './cotizaciones.js';
@@ -220,6 +221,7 @@ function tarjetaVehiculoHTML(v, destacada) {
             <div class="tv-fila">
                 <div style="min-width:0">
                     <div class="tv-modelo">${e(v.modelo || 'Modelo sin registrar')}${anio}</div>
+                    ${v.alerta ? `<div class="tv-alerta">${distintivoAlertaHTML(v.alerta)}</div>` : ''}
                     <div class="tv-sub">
                         ${color ? `<span><span class="color-veh" style="background:${color.tono}"></span>${e(v.color)}</span>` : ''}
                         <span class="${color ? 'separado' : ''}">${cliente || 'Cliente sin nombre'}</span>
@@ -253,6 +255,7 @@ function filaVehiculoHTML(v) {
             <span class="s" style="display:block">${img ? `${placa}, ` : ''}${e(v.cliente || 'Cliente sin nombre')}</span>
         </span>
         <span class="lado">
+            ${distintivoAlertaHTML(v.alerta)}
             <span class="badge-estado ${est.clase}">${e(est.texto)}</span>
             ${v.fecha_hora ? `<span class="hace">${e(haceCuanto(v.fecha_hora))}</span>` : ''}
         </span>

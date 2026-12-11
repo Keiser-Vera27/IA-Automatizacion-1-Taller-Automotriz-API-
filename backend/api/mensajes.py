@@ -15,7 +15,8 @@ from backend.ia.prompts import construir_prompt_enrutador, construir_prompt_extr
 from backend.ia.proveedores import generar_json_con_respaldo
 from backend.modelos.ordenes import ClasificacionMensaje, RouterIntencion, SolicitudUnificada
 from backend.repositorios import reparaciones as repo_reparaciones
-from backend.servicios.acceso import obtener_cliente_seguro
+from backend.servicios.acceso import obtener_cliente_seguro, obtener_sesion
+from backend.servicios import alertas as servicio_alertas
 from backend.servicios import ajustes_inventario
 from backend.servicios.caja import (
     es_pedido_ordenes_dia,
@@ -81,7 +82,7 @@ async def procesar_mensaje_unificado(solicitud: SolicitudUnificada, background_t
         return _orden_para_imprimir(placa_extraida, taller_id)
     if accion == "consulta":
         return _consulta_analitica(cliente_seguro, texto_usuario, taller_id, tiempo_actual)
-    return await _registro(solicitud, texto_usuario, cliente_seguro, taller_id, tiempo_actual, background_tasks)
+    return await _registro(solicitud, texto_usuario, cliente_seguro, taller_id, tiempo_actual, background_tasks, request)
 
 
 # ------------------------------------------------------------------------------
@@ -194,7 +195,7 @@ def _consulta_analitica(cliente_seguro, texto_usuario: str, taller_id, tiempo_ac
 # 3. Registro: validación previa con el usuario + cola en segundo plano
 # ------------------------------------------------------------------------------
 async def _registro(solicitud: SolicitudUnificada, texto_usuario: str, cliente_seguro, taller_id,
-                    tiempo_actual: str, background_tasks: BackgroundTasks) -> dict:
+                    tiempo_actual: str, background_tasks: BackgroundTasks, request: Request | None = None) -> dict:
     mapa_tecnicos = obtener_tecnicos_registrados(taller_id)
 
     if solicitud.borrador:
@@ -228,12 +229,25 @@ async def _registro(solicitud: SolicitudUnificada, texto_usuario: str, cliente_s
         resultado["ajuste"]["confirmado"] = True
 
     revision = {"garantia": None, "pendientes_cierre": [], "cierre_descartado": False}
+    constancias, aviso_alerta = [], []
     if resultado and resultado.get("tipo") == "reparacion" and resultado.get("reparacion"):
+        # Cliente con alerta: se revisa ANTES que los datos faltantes, para que
+        # el personal lo sepa desde el primer momento.
+        respuesta, constancias, aviso_alerta = await _revisar_alertas(
+            solicitud, resultado, texto_usuario, taller_id, request)
+        if respuesta:
+            return respuesta      # verificar identidad / confirmar / pedir a un supervisor
         respuesta, revision = await _revisar_orden(resultado, texto_usuario, taller_id, mapa_tecnicos)
         if respuesta:
             return respuesta      # el usuario debe completar datos o confirmar el cierre
 
-    encolar_registro(cliente_seguro, taller_id, texto_usuario, tiempo_actual, resultado)
+    # Las decisiones sobre alertas viajan solo en el borrador firmado: a la cola
+    # (que el trabajador procesa) no llega ningún dato de alertas.
+    if resultado:
+        resultado.pop("_alertas", None)
+    mensaje_id = encolar_registro(cliente_seguro, taller_id, texto_usuario, tiempo_actual, resultado)
+    if constancias:
+        _guardar_confirmaciones(taller_id, request, constancias, mensaje_id)
     background_tasks.add_task(trabajador_silencioso)
 
     return {
@@ -245,6 +259,8 @@ async def _registro(solicitud: SolicitudUnificada, texto_usuario: str, cliente_s
         "pendientes_cierre": revision["pendientes_cierre"],
         # La IA creyó que era un cierre pero el mensaje no dice que se terminó/cobró
         "cierre_descartado": revision["cierre_descartado"],
+        # Avance o cierre de la orden de un cliente con alerta: aviso que NO bloquea
+        "alerta_aviso": aviso_alerta,
         "mensaje_bd": ("Ajuste confirmado. Aplicando los cambios al inventario."
                        if resultado is not None and resultado.get("tipo") == "ajuste" else
                        "¡Recibido en la nube! Procesando registro en segundo plano.")
@@ -252,6 +268,58 @@ async def _registro(solicitud: SolicitudUnificada, texto_usuario: str, cliente_s
                       "Recibido. La IA no está disponible en este momento: el registro se procesará automáticamente cuando vuelva.",
         "registrado_a_las": tiempo_actual
     }
+
+
+# ------------------------------------------------------------------------------
+# Cliente con alerta interna ("lista negra")
+# ------------------------------------------------------------------------------
+async def _revisar_alertas(solicitud: SolicitudUnificada, resultado: dict, texto_usuario: str,
+                           taller_id, request: Request | None) -> tuple[dict | None, list, list]:
+    """
+    ¿La orden coincide con una alerta del taller? Devuelve (respuesta, constancias, aviso):
+    - INGRESO (no hay orden abierta de esa placa): una sola ventana con la
+      verificación de identidad (si hace falta) y la confirmación del nivel.
+      Mientras falte algo responde "confirmar_alerta" con el borrador firmado y
+      NO guarda nada. Nivel 2 con cuenta de personal: "requiere_autorizacion".
+      La validación es aquí, en el backend: no depende de lo que diga la IA.
+    - AVANCE o CIERRE de una orden ya abierta: no interrumpe; devuelve una línea
+      para la ventana de cierre que ya existe (p. ej. "cobrar antes de entregar").
+    Las decisiones viajan dentro del borrador firmado (_alertas), ligadas al
+    usuario: la ventana de datos faltantes no vuelve a pedirlas y otra persona
+    no puede reutilizarlas.
+    """
+    orden = resultado["reparacion"]
+    alertas = await asyncio.to_thread(servicio_alertas.alertas_de_orden, taller_id, orden)
+    if not alertas:
+        resultado.pop("_alertas", None)
+        return None, [], []
+
+    placa = normalizar_placa(str(orden.get("vehiculo") or "").strip())
+    abierta = bool(placa and placa != "S/C" and await asyncio.to_thread(repo_reparaciones.abierta_de_placa, taller_id, placa))
+    if abierta:
+        return None, [], servicio_alertas.resumen_para_aviso(alertas)
+
+    if request is None:
+        raise HTTPException(status_code=401, detail="Sesión inválida o expirada")
+    usuario = obtener_sesion(request)[2]
+    respuesta, estado, constancias = servicio_alertas.revisar_ingreso(
+        alertas, usuario, resultado.get("_alertas"), solicitud.alertas_identidad, solicitud.alertas_confirmadas)
+    resultado["_alertas"] = estado
+    if respuesta:
+        if respuesta["status"] == "confirmar_alerta":
+            respuesta["borrador"] = firmar_borrador(taller_id, texto_usuario, resultado)
+        return respuesta, [], []
+    return None, constancias, []
+
+
+def _guardar_confirmaciones(taller_id, request: Request | None, constancias: list, mensaje_id) -> None:
+    """Deja constancia de quién verificó, confirmó o autorizó. El ingreso ya quedó
+    en la cola: si esta constancia fallara, se informa en el log (solo ids)."""
+    try:
+        usuario = obtener_sesion(request)[2]
+        servicio_alertas.registrar_constancias(taller_id, usuario, constancias, mensaje_id)
+    except Exception as e:
+        print(f"[alertas] No se pudo registrar la constancia del mensaje {mensaje_id} ({type(e).__name__})")
 
 
 async def _extraer_registro(texto_usuario: str, taller_id, mapa_tecnicos: dict) -> dict | None:
