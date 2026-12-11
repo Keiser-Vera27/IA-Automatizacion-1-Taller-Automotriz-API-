@@ -5,7 +5,7 @@
 // archivos y exporta solo lo que otros necesitan.
 // ==============================================================================
 
-import { avisoAlertaRegistroHTML, mostrarConfirmacionAlerta } from './alertas-clientes.js';
+import { avisoAlertaRegistroHTML, mostrarConfirmacionAlerta, mostrarRequiereAutorizacion } from './alertas-clientes.js';
 import { cabeceraAuth, listaMaterialesHTML } from './catalogo-servicios.js';
 import { agregarMensajeUsuario, estadoConexionGeor, mostrarNotificacion, quitarContextoPlaca, recordarMensajeUsuario } from './chat-geor.js';
 import { generarImagenFactura } from './comprobantes.js';
@@ -291,6 +291,11 @@ export async function manejarRespuestaRegistro(res, data, desdeModal, decisionCi
         mostrarConfirmacionAlerta(data, (r, d) => manejarRespuestaRegistro(r, d, true));
         return;
     }
+    // Nivel 2 con una cuenta de personal: no se guardó nada; un supervisor debe registrarlo
+    if (data.status === "requiere_autorizacion") {
+        mostrarRequiereAutorizacion(data);
+        return;
+    }
 
     // Mismo mensaje por 2.ª vez: no se guardó nada; se pregunta antes de reenviar
     if (data.status === "confirmar_repetido") {
@@ -334,30 +339,34 @@ export async function manejarRespuestaRegistro(res, data, desdeModal, decisionCi
 
     if (data.status === "éxito") {
         inputTexto.value = "";
-        if (data.alerta_aviso?.length) {
-            // Avance o cierre de la orden de un cliente con alerta: recordatorio que no bloquea
-            mostrarModal({ tipo: 'warning', titulo: decisionCierre === 'cerrar' ? 'Orden cerrada: cliente con alerta' : 'Registrado: cliente con alerta',
-                           mensaje: avisoAlertaRegistroHTML(data.alerta_aviso) });
-        } else if (decisionCierre === 'cerrar') {
-            mostrarModal({ tipo: 'success', titulo: 'Orden cerrada', mensaje: 'La orden se está cerrando y el cobro aparecerá en el cuadre de caja.' });
+        // Avance o cierre de la orden de un cliente con alerta: una línea dentro de la
+        // ventana que ya existe (o en la notificación), nunca un modal propio
+        const lineaAlerta = avisoAlertaRegistroHTML(data.alerta_aviso);
+        let modalMostrado = true;
+        if (decisionCierre === 'cerrar') {
+            mostrarModal({ tipo: 'success', titulo: 'Orden cerrada', mensaje: 'La orden se está cerrando y el cobro aparecerá en el cuadre de caja.' + lineaAlerta });
         } else if (decisionCierre === 'abierta') {
-            mostrarModal({ tipo: 'success', titulo: 'Orden actualizada', mensaje: 'Se agregaron los trabajos y la orden <b>sigue abierta</b>.' });
+            mostrarModal({ tipo: 'success', titulo: 'Orden actualizada', mensaje: 'Se agregaron los trabajos y la orden <b>sigue abierta</b>.' + lineaAlerta });
         } else if (data.cierre_descartado) {
             mostrarModal({ tipo: 'info', titulo: 'Registrado sin cerrar la orden',
                 mensaje: 'El mensaje no dice que el trabajo terminó o se cobró, así que la orden <b>sigue abierta</b>. '
-                       + 'Cuando termine, escribe por ejemplo: “listo el ABC123, se cobró 50 en efectivo”.' });
+                       + 'Cuando termine, escribe por ejemplo: “listo el ABC123, se cobró 50 en efectivo”.' + lineaAlerta });
         } else if (data.garantia) {
             mostrarModal({ tipo: data.garantia.vigente ? 'warning' : 'info', titulo: 'Orden registrada',
-                           mensaje: avisoGarantiaHTML(data.garantia) + avisoPendientesCierreHTML(data.pendientes_cierre) });
+                           mensaje: avisoGarantiaHTML(data.garantia) + avisoPendientesCierreHTML(data.pendientes_cierre) + lineaAlerta });
         } else if (desdeModal && data.tipo_ajuste) {
             mostrarModal({ tipo: 'success', titulo: 'Ajuste aplicado', mensaje: escaparHTML(data.mensaje_bd || 'El inventario se está actualizando.') });
         } else if (desdeModal) {
             mostrarModal({ tipo: 'success', titulo: 'Orden registrada',
-                           mensaje: 'La orden se está guardando.' + avisoPendientesCierreHTML(data.pendientes_cierre) });
+                           mensaje: 'La orden se está guardando.' + avisoPendientesCierreHTML(data.pendientes_cierre) + lineaAlerta });
+        } else {
+            modalMostrado = false;
         }
         const pendientes = (data.pendientes_cierre || []).length
             ? `<br>Pendiente para el cierre: ${data.pendientes_cierre.map(escaparHTML).join(', ')}.` : '';
-        mostrarNotificacion(`${data.mensaje_bd}${pendientes}`, data.validado === false ? "warning" : "success");
+        const recordatorio = !modalMostrado && data.alerta_aviso?.length
+            ? `<br>${data.alerta_aviso.map(a => escaparHTML(a.linea)).join('<br>')}` : '';
+        mostrarNotificacion(`${data.mensaje_bd}${pendientes}${recordatorio}`, data.validado === false || recordatorio ? "warning" : "success");
         cargarVehiculosPendientes();
         refrescarCuadrePronto();   // el registro se procesa en segundo plano
     }

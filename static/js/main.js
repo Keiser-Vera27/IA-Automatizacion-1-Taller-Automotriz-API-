@@ -6,7 +6,7 @@
 // ==============================================================================
 
 import { alternarTema } from './tema-y-movimiento.js';
-import { abrirAgregarDato, abrirCorreccionIncidente, abrirDetalleAlerta, abrirEstadoAlerta, abrirListaAlertas, abrirNivelAlerta, abrirNuevaAlerta, abrirNuevoIncidente, abrirPagoAlerta, confirmarAlertaFicha, retirarDatoAlerta } from './alertas-clientes.js';
+import { abrirAgregarDato, abrirBuscarTitular, abrirCorreccionIncidente, abrirDetalleAlerta, abrirEstadoAlerta, abrirListaAlertas, abrirMovimientoDeuda, abrirNivelAlerta, abrirNuevaAlerta, abrirNuevaSolicitud, abrirNuevoIncidente, abrirResolverSolicitud, abrirRetiroDato, abrirRevisionAlerta, abrirSolicitudesTitular, abrirTelefonoCompartido, decidirIdentidadFicha, generarReporteAcceso } from './alertas-clientes.js';
 import { alternarVerClave, cerrarSesion, iniciarSesion, iniciar as iniciar_sesion_y_modulos } from './sesion-y-modulos.js';
 import { abrirReabrirOrden, abrirSelectorInventario, cancelarConfirmacionCierre, descargarInventario, descargarPlantillaInventario, enviarReporte } from './cierre-ordenes.js';
 import { cerrarModal, iniciar as iniciar_modal_aviso } from './modal-aviso.js';
@@ -28,7 +28,7 @@ import { abrirMaterialesServicio, cambiarMaterialesIncluidos, cerrarHojaServicio
 // Funciones que usan los atributos onclick/oninput/onchange del HTML
 Object.assign(window, {
     alternarTema,
-    abrirAgregarDato, abrirCorreccionIncidente, abrirDetalleAlerta, abrirEstadoAlerta, abrirListaAlertas, abrirNivelAlerta, abrirNuevaAlerta, abrirNuevoIncidente, abrirPagoAlerta, confirmarAlertaFicha, retirarDatoAlerta,
+    abrirAgregarDato, abrirBuscarTitular, abrirCorreccionIncidente, abrirDetalleAlerta, abrirEstadoAlerta, abrirListaAlertas, abrirMovimientoDeuda, abrirNivelAlerta, abrirNuevaAlerta, abrirNuevaSolicitud, abrirNuevoIncidente, abrirResolverSolicitud, abrirRetiroDato, abrirRevisionAlerta, abrirSolicitudesTitular, abrirTelefonoCompartido, decidirIdentidadFicha, generarReporteAcceso,
     alternarVerClave, cerrarSesion, iniciarSesion,
     abrirReabrirOrden, abrirSelectorInventario, cancelarConfirmacionCierre, descargarInventario, descargarPlantillaInventario, enviarReporte,
     cerrarModal,

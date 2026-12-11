@@ -254,9 +254,13 @@
                             <h1>Talleres</h1>
                             <p>Clientes de la plataforma, su plan, sus pagos y su uso.</p>
                         </div>
-                        <button type="button" class="btn btn-primario" onclick="modalNuevoTaller()">
-                            <svg class="icono" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Registrar taller
-                        </button>
+                        <div class="adm-cab-acciones">
+                            <!-- Alertas de clientes: solo conteos y eliminaciones aprobadas, nunca su contenido -->
+                            <button type="button" class="btn-chico" onclick="modalAlertasPlataforma()">Alertas de clientes</button>
+                            <button type="button" class="btn btn-primario" onclick="modalNuevoTaller()">
+                                <svg class="icono" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Registrar taller
+                            </button>
+                        </div>
                     </header>
 
                     <div class="tal-layout" id="tal-layout">

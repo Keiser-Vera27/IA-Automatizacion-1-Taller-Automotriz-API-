@@ -17,7 +17,7 @@ import { cargarDashboard, dinero, fechaCorta, fijarUltimoResumen, haceCuanto, in
 //   Datos: /admin/talleres (plan, módulos, estado) unidos con /admin/resumen
 //   (lo pagado, el uso y la salud) cuando está disponible.
 // ==========================================================================
-let talleresCache = [];         // filas de la lista ya unidas
+export let talleresCache = [];  // filas de la lista ya unidas
 let filtroTalleres = 'todos';
 export let tallerAbierto = null;       // id del taller con la ficha abierta
 let fichaPendiente = null;      // ficha pedida desde otra sección (se abre al entrar)
@@ -123,6 +123,9 @@ export function modalNuevoTaller() {
             <label>Plan<select id="nuevo_plan_codigo">${opcionesPlan}</select></label>
             <label>Periodo de pago<select id="nuevo_plan">
                 <option value="mensual">Mensual</option><option value="trimestral">Trimestral</option><option value="anual">Anual</option></select></label>
+            <label class="adm-campo-ancho adm-check"><input type="checkbox" id="nuevo_supervisora">
+                <span>Cuenta supervisora
+                <span class="adm-ayuda">Sin marcar, la cuenta del dueño se crea como "personal". Supervisora puede gestionar las alertas de clientes y autorizar el nivel 2.</span></span></label>
         </div>`;
     abrirModal('Registrar taller', html, crearTaller, false, 'Crear taller');
     if (planesCache.length) elModal('nuevo_plan_codigo').value = planesCache[planesCache.length - 1].codigo;
@@ -134,7 +137,8 @@ async function crearTaller() {
         email_jefe: elModal("nuevo_email").value.trim(),
         password_jefe: elModal("nuevo_pass").value,
         plan: elModal("nuevo_plan").value,               // columna antigua (periodo)
-        periodo_facturacion: elModal("nuevo_plan").value
+        periodo_facturacion: elModal("nuevo_plan").value,
+        cuenta_supervisora: elModal("nuevo_supervisora").checked
     };
     const planCodigo = elModal("nuevo_plan_codigo").value;
     if (planCodigo) req.plan_codigo = planCodigo;   // vacío = migración de planes aún no ejecutada
@@ -152,7 +156,9 @@ async function crearTaller() {
             return;
         }
         // "parcial": el taller se creó pero el usuario del dueño falló
-        mostrarAviso(data.mensaje || "Taller registrado.", data.status === 'parcial' ? 'warning' : 'success',
+        const extra = data.rol ? ` La cuenta del dueño es ${data.rol === 'supervisor' ? 'supervisora' : 'de personal'}.` : '';
+        mostrarAviso((data.mensaje || "Taller registrado.") + extra + (data.aviso ? ` ${data.aviso}` : ''),
+                     data.status === 'parcial' || data.aviso ? 'warning' : 'success',
                      data.status === 'parcial' ? 'Taller creado a medias' : 'Taller registrado');
         tallerAbierto = data.taller_id || tallerAbierto;
         await cargarTalleres();
@@ -165,33 +171,45 @@ async function crearTaller() {
     }
 }
 
-// --- Agregar un usuario supervisor al taller ---
+// --- Agregar una cuenta al taller: "personal" por defecto; supervisor pide confirmación ---
 export function modalAgregarUsuario(id) {
     const t = talleresCache.find(x => String(x.id) === String(id));
     const html = `
         <p class="adm-modal-sub">${t ? `Podrá entrar a ${esc(t.nombre)} con este correo.` : 'Podrá entrar al taller con este correo.'}</p>
         <label>Correo del usuario<input type="email" id="modal_user_email" placeholder="usuario@correo.com" autocomplete="off"></label>
-        <label>Contraseña<input type="text" id="modal_user_pass" placeholder="Mínimo 6 caracteres" autocomplete="off"></label>`;
-    abrirModal("Agregar usuario", html, async () => {
-        const email = elModal("modal_user_email").value.trim();
-        const pass = elModal("modal_user_pass").value;
-        if (!email || !pass) { showToast("Completa el correo y la contraseña.", "error"); return; }
-        if (pass.length < 6) { showToast("La contraseña debe tener al menos 6 caracteres.", "error"); return; }
-        const btn = elModal('modal-btn-confirmar');
-        btn.disabled = true;
+        <label>Contraseña<input type="text" id="modal_user_pass" placeholder="Mínimo 6 caracteres" autocomplete="off"></label>
+        <label>Rol<select id="modal_user_rol">
+            <option value="personal" selected>Personal</option><option value="supervisor">Supervisor</option></select>
+            <span class="adm-ayuda">Supervisor gestiona las alertas de clientes y autoriza el nivel 2. El resto del sistema es igual para ambos.</span></label>`;
+    const crear = async (email, pass, rol) => {
         try {
             const res = await fetch(`/admin/talleres/${encodeURIComponent(id)}/usuarios`, {
                 method: "POST", headers: cabeceraAdmin(true),
-                body: JSON.stringify({ email, password: pass, rol: "supervisor" })
+                body: JSON.stringify({ email, password: pass, rol })
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) { showToast(typeof data.detail === 'string' ? data.detail : "No se pudo crear el usuario.", "error"); return; }
-            mostrarAviso(`${email} ya puede entrar al taller.`, "success", "Usuario agregado");
+            mostrarAviso(`${email} ya puede entrar al taller como ${rol === 'supervisor' ? 'supervisor' : 'personal'}.${data.aviso ? ` ${data.aviso}` : ''}`,
+                         data.aviso ? "warning" : "success", "Usuario agregado");
         } catch {
             showToast("Error de conexión al servidor.", "error");
-        } finally {
-            btn.disabled = false;
         }
+    };
+    abrirModal("Agregar usuario", html, async () => {
+        const email = elModal("modal_user_email").value.trim();
+        const pass = elModal("modal_user_pass").value;
+        const rol = elModal("modal_user_rol").value;
+        if (!email || !pass) { showToast("Completa el correo y la contraseña.", "error"); return; }
+        if (pass.length < 6) { showToast("La contraseña debe tener al menos 6 caracteres.", "error"); return; }
+        if (rol === 'supervisor') {
+            confirmarAccion({ titulo: 'Crear cuenta supervisora',
+                mensaje: `${email} podrá gestionar las alertas de clientes de este taller y autorizar ingresos de nivel 2. ¿Continuar?`,
+                textoBoton: 'Crear como supervisor', alConfirmar: () => crear(email, pass, rol) });
+            return;
+        }
+        const btn = elModal('modal-btn-confirmar');
+        btn.disabled = true;
+        try { await crear(email, pass, rol); } finally { btn.disabled = false; }
     }, false, 'Agregar usuario');
 }
 
@@ -313,6 +331,7 @@ function renderizarFicha360(data, pagos) {
             <button type="button" class="btn btn-primario" onclick="modalRegistrarPago('${esc(t.id)}')">Registrar pago</button>
             <button type="button" class="btn-chico" onclick="modalModulos('${esc(t.id)}')">Módulos</button>
             <button type="button" class="btn-chico" onclick="modalAgregarUsuario('${esc(t.id)}')">Agregar usuario</button>
+            <button type="button" class="btn-chico" onclick="modalUsuariosTaller('${esc(t.id)}')">Usuarios y roles</button>
             ${activo
                 ? `<button type="button" class="btn-chico adm-btn-peligro" onclick="suspender('${esc(t.id)}')">Suspender</button>`
                 : `<button type="button" class="btn-chico" onclick="reactivar('${esc(t.id)}')">Reactivar</button>`}

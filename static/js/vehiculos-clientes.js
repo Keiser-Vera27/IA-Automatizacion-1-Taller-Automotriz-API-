@@ -343,7 +343,7 @@ async function renderFichaVehiculo(f) {
             ${(f.alertas || []).length ? '' : botonNuevaAlertaHTML(f)}
         </div>
 
-        ${franjaAlertasFichaHTML(f.alertas)}
+        ${franjaAlertasFichaHTML(f.alertas, f)}
 
         <div class="det-bloque ficha-dueno">
             <span class="avatar-tecnico" style="--tono:#8B5CF6">${e(String(d.nombre || '?').trim().charAt(0).toUpperCase())}</span>
