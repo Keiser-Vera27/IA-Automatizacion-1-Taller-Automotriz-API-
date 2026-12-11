@@ -314,7 +314,9 @@ create table if not exists public.alerta_confirmaciones (
     usuario                   uuid not null,
     usuario_email             text,
     capacidad                 text not null check (capacidad in ('personal', 'supervisor')),
-    origen                    text not null check (origen in ('ingreso_geor')),
+    -- ingreso_geor: al registrar un ingreso. ficha: verificación de identidad
+    -- desde la ficha del vehículo (ahí no se confirma ni autoriza nada).
+    origen                    text not null check (origen in ('ingreso_geor', 'ficha')),
     coincidencia              jsonb not null default '{}'::jsonb,
     resultado_identificacion  text not null check (resultado_identificacion in ('atribuida', 'vehiculo', 'posible', 'ambigua')),
     mensaje_id                bigint,
@@ -322,7 +324,9 @@ create table if not exists public.alerta_confirmaciones (
     creado_en                 timestamptz not null default now(),
     constraint alerta_confirmaciones_alerta_fk foreign key (alerta_id, taller_id)
         references public.alertas_cliente (id, taller_id) on delete cascade,
-    constraint alerta_confirmaciones_autorizacion_ck check (tipo <> 'autorizacion' or capacidad = 'supervisor')
+    constraint alerta_confirmaciones_autorizacion_ck check (tipo <> 'autorizacion' or capacidad = 'supervisor'),
+    constraint alerta_confirmaciones_ficha_ck check (
+        origen <> 'ficha' or tipo in ('identidad_confirmada', 'identidad_descartada'))
 );
 create index if not exists alerta_confirmaciones_alerta_idx on public.alerta_confirmaciones (alerta_id, creado_en desc);
 create index if not exists alerta_confirmaciones_mensaje_idx on public.alerta_confirmaciones (taller_id, mensaje_id) where mensaje_id is not null;

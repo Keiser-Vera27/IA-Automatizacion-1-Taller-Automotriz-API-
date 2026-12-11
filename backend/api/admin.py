@@ -8,6 +8,7 @@ from backend.core.tiempo import hoy_ecuador_str
 from backend.modelos.admin import (
     ActualizarTallerRequest,
     ModulosTallerRequest,
+    CambioRolRequest,
     NuevoTallerRequest,
     NuevoUsuarioTallerRequest,
     PagoRequest,
@@ -18,9 +19,8 @@ from backend.repositorios import (
     modulos as repo_modulos,
     pagos as repo_pagos,
     talleres as repo_talleres,
-    usuarios as repo_usuarios,
 )
-from backend.servicios.acceso import email_del_admin, obtener_superadmin
+from backend.servicios.acceso import email_del_admin, id_del_admin, obtener_superadmin
 from backend.servicios.cola import ESTADOS_NO_REPROCESABLES
 from backend.servicios.modulos import (
     actualizar_plan,
@@ -36,6 +36,8 @@ from backend.servicios.modulos import (
 from backend.servicios.pagos import falta_tabla_pagos, MIGRACION_PAGOS, registrar_pago
 from backend.servicios.panel_admin import ficha_360, metricas_globales, resumen_de_ingresos
 from backend.servicios.talleres import actualizar_datos_taller, crear_taller_con_jefe
+from backend.servicios import alertas as servicio_alertas, usuarios_taller
+from backend.modelos.alertas import PoliticaConservacion
 from backend.trabajadores.cola import trabajador_silencioso
 
 router = APIRouter()
@@ -43,8 +45,7 @@ router = APIRouter()
 @router.post("/admin/talleres")
 def crear_taller(datos: NuevoTallerRequest, request: Request):
     obtener_superadmin(request)
-
-    return crear_taller_con_jefe(datos)
+    return crear_taller_con_jefe(datos, id_del_admin(request))
 
 
 @router.get("/admin/talleres")
@@ -79,17 +80,25 @@ def actualizar_taller(taller_id: str, datos: ActualizarTallerRequest, request: R
 
 @router.post("/admin/talleres/{taller_id}/usuarios")
 def agregar_usuario_taller(taller_id: str, datos: NuevoUsuarioTallerRequest, request: Request):
+    """Nueva cuenta del taller: "personal" por defecto, o "supervisor" si se elige."""
     obtener_superadmin(request)
-    taller = repo_talleres.existe(taller_id)
-    if not taller:
-        raise HTTPException(status_code=404, detail="Ese taller no existe")
+    return usuarios_taller.crear_usuario_taller(id_del_admin(request), taller_id,
+                                                datos.email, datos.password, datos.rol)
 
-    try:
-        repo_usuarios.crear_usuario(datos.email, datos.password, taller_id, datos.rol)
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"No se pudo crear el usuario: {e}")
 
-    return {"status": "éxito", "mensaje": f"Usuario agregado."}
+@router.get("/admin/talleres/{taller_id}/usuarios")
+def listar_usuarios_taller(taller_id: str, request: Request):
+    """Cuentas del taller con su rol, y el historial de roles (sin datos de clientes)."""
+    obtener_superadmin(request)
+    return usuarios_taller.listar_usuarios(taller_id)
+
+
+@router.post("/admin/talleres/{taller_id}/usuarios/{usuario_id}/rol")
+def cambiar_rol_usuario(taller_id: str, usuario_id: str, datos: CambioRolRequest, request: Request):
+    """Cambia una cuenta entre personal y supervisor, con motivo. Nunca asigna ni
+    modifica superadmin. Revoca sus sesiones y deja el cambio en el historial."""
+    obtener_superadmin(request)
+    return usuarios_taller.cambiar_rol(id_del_admin(request), taller_id, usuario_id, datos.rol, datos.motivo)
 
 @router.get("/admin/dashboard-metrics")
 def get_dashboard_metrics(request: Request):
@@ -205,3 +214,58 @@ def reprocesar_mensaje(mensaje_id: str, background_tasks: BackgroundTasks, reque
         return {"status": "éxito", "mensaje": "Mensaje enviado a reprocesamiento"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+
+# ==============================================================================
+# ALERTAS DE CLIENTES: administración del módulo SIN acceso a su contenido.
+# Solo conteos, política de conservación, ids de candidatas y la ejecución de
+# eliminaciones aprobadas por el supervisor del taller. La base vuelve a
+# comprobar en cada función que quien llama es superadmin.
+# ==============================================================================
+@router.get("/admin/alertas/conteos")
+def alertas_conteos(request: Request):
+    obtener_superadmin(request)
+    return servicio_alertas.conteos(id_del_admin(request))
+
+
+@router.get("/admin/alertas/politica")
+def alertas_politica(request: Request):
+    obtener_superadmin(request)
+    return servicio_alertas.politica()
+
+
+@router.post("/admin/alertas/politica")
+def alertas_nueva_politica(datos: PoliticaConservacion, request: Request):
+    """Crea una versión nueva (la anterior no se edita). La purga solo se puede
+    activar con la validación legal documentada."""
+    obtener_superadmin(request)
+    return servicio_alertas.nueva_politica(id_del_admin(request), datos)
+
+
+@router.get("/admin/alertas/candidatas")
+def alertas_candidatas(request: Request):
+    """Candidatas a eliminación por conservación y solicitudes aprobadas: solo ids."""
+    obtener_superadmin(request)
+    return servicio_alertas.candidatas(id_del_admin(request))
+
+
+@router.post("/admin/alertas/solicitudes/{solicitud_id}/eliminar")
+def alertas_eliminar_por_solicitud(solicitud_id: int, request: Request):
+    """Ejecuta una eliminación que el supervisor del taller aprobó. Devuelve un conteo."""
+    obtener_superadmin(request)
+    return servicio_alertas.eliminar_por_solicitud(id_del_admin(request), solicitud_id)
+
+
+@router.post("/admin/alertas/purga")
+def alertas_purga(request: Request):
+    """Bloqueada en la base mientras la política no esté validada y activada."""
+    obtener_superadmin(request)
+    return servicio_alertas.purgar(id_del_admin(request))
+
+
+@router.post("/admin/alertas/tarea-diaria")
+def alertas_tarea_diaria(request: Request):
+    """Ejecuta a mano la revisión vencida (también corre sola cada 6 horas)."""
+    obtener_superadmin(request)
+    return {"desactivadas": servicio_alertas.tarea_diaria()}

@@ -155,6 +155,10 @@ begin
     perform pg_temp.debe_fallar(format('select public.alerta_confirmar(%L, %s, %L, ''autorizacion'', ''ingreso_geor'', ''{}'', ''atribuida'')',
             i.ta, a, i.pers_a), '42501', '3.4b');
     perform public.alerta_confirmar(i.ta, a, i.sup_a, 'autorizacion', 'ingreso_geor', '{}', 'atribuida', 503);
+    -- Desde la ficha solo se verifica la identidad: confirmar o autorizar ahí se rechaza
+    perform public.alerta_confirmar(i.ta, a, i.pers_a, 'identidad_confirmada', 'ficha', '{"nombre":"juan perez"}', 'posible');
+    perform pg_temp.debe_fallar(format('select public.alerta_confirmar(%L, %s, %L, ''autorizacion'', ''ficha'', ''{}'', ''atribuida'')',
+        i.ta, a, i.sup_a), '23514', '3.4c');
     if not exists (select 1 from public.alerta_eventos where alerta_id = a and tipo = 'nivel_cambiado'
                     and detalle ->> 'justificacion' = 'Reincidencia confirmada por el supervisor') then
         raise exception 'FALLO 3.5: el cambio de nivel no quedó en la bitácora'; end if;

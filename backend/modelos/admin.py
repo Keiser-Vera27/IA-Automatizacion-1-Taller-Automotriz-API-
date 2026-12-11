@@ -6,7 +6,7 @@ planes, módulos y pagos.
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 # ==============================================================================
 # PANEL DE ADMINISTRACIÓN GLOBAL
@@ -21,6 +21,9 @@ class NuevoTallerRequest(BaseModel):
     plan: str = "mensual"
     plan_codigo: str = "pro"
     periodo_facturacion: Literal["mensual", "trimestral", "anual"] | None = None
+    # La cuenta del dueño nace como "personal". Solo si el superadmin marca esta
+    # casilla se crea como "supervisor" (nunca como jefe ni superadmin).
+    cuenta_supervisora: bool = False
 
 class ActualizarTallerRequest(BaseModel):
     plan: str | None = None
@@ -29,10 +32,23 @@ class ActualizarTallerRequest(BaseModel):
     plan_codigo: str | None = None
     periodo_facturacion: Literal["mensual", "trimestral", "anual"] | None = None
 
+# Roles que el panel puede asignar a una cuenta de taller. "jefe" (cuentas
+# antiguas) y "superadmin" NO se asignan desde aquí.
+RolTaller = Literal["personal", "supervisor"]
+
+
 class NuevoUsuarioTallerRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     email: EmailStr
     password: str = Field(min_length=6)
-    rol: str = "supervisor"
+    rol: RolTaller = "personal"
+
+
+class CambioRolRequest(BaseModel):
+    """Cambio de rol de una cuenta de taller (solo superadmin, con motivo)."""
+    model_config = ConfigDict(extra="forbid")
+    rol: RolTaller
+    motivo: str = Field(min_length=5, max_length=300)
 
 
 class PlanRequest(BaseModel):

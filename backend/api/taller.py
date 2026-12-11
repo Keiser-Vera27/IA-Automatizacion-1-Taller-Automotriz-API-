@@ -26,7 +26,8 @@ def mi_taller(request: Request):
     # rol: la página solo muestra los botones que el usuario puede usar
     # (el backend igual verifica el rol en cada acción)
     return {"nombre_taller": nombre, "plan": fila.get("plan_codigo"),
-            "modulos": sorted(modulos_activos(taller_id)), "rol": usuario.rol}
+            "modulos": sorted(modulos_activos(taller_id)), "rol": usuario.rol,
+            "capacidad": usuario.capacidad}
 
 
 @router.get("/dashboard-stats")

@@ -14,9 +14,18 @@ from backend.repositorios import talleres, usuarios
 # DEPENDENCIA DE SEGURIDAD (ESCUDO MULTI-TENANT)
 # ==============================================================================
 
-# Roles dentro de un taller (app_metadata.rol, que solo escribe el administrador).
-# Un rol desconocido o ausente se trata como el de MENOS permisos.
-ROLES_TALLER = ("jefe", "supervisor")
+# Roles dentro de un taller (app_metadata.rol, que solo escribe el superadmin).
+# Se traducen a DOS capacidades; un rol desconocido o ausente recibe la menor.
+#   supervisor, jefe (cuentas antiguas) -> "supervisor"
+#   personal, otro valor o vacío        -> "personal"
+# Las cuentas nuevas solo pueden nacer como "personal" o "supervisor".
+ROLES_SUPERVISOR = ("supervisor", "jefe")
+ROLES_ASIGNABLES = ("personal", "supervisor")
+
+
+def capacidad_de_rol(rol) -> str:
+    """Misma regla que la función _capacidad_de_rol de la base."""
+    return "supervisor" if rol in ROLES_SUPERVISOR else "personal"
 
 
 @dataclass(frozen=True)
@@ -24,12 +33,16 @@ class UsuarioTaller:
     """Quién hace la petición. Sale del token verificado, nunca del navegador."""
     id: str
     email: str | None
-    rol: str
+    rol: str            # rol tal como está en app_metadata (solo para mostrar)
     taller_id: str
 
     @property
-    def es_jefe(self) -> bool:
-        return self.rol == "jefe"
+    def capacidad(self) -> str:
+        return capacidad_de_rol(self.rol)
+
+    @property
+    def es_supervisor(self) -> bool:
+        return self.capacidad == "supervisor"
 
 
 def obtener_cliente_seguro(request: Request):
@@ -48,9 +61,9 @@ def obtener_sesion(request: Request):
     return sesion
 
 
-def exigir_jefe(usuario: UsuarioTaller, accion: str = "hacer esto") -> None:
-    if not usuario.es_jefe:
-        raise HTTPException(status_code=403, detail=f"Solo el jefe del taller puede {accion}.")
+def exigir_supervisor(usuario: UsuarioTaller, accion: str = "hacer esto") -> None:
+    if not usuario.es_supervisor:
+        raise HTTPException(status_code=403, detail=f"Solo un supervisor del taller puede {accion}.")
 
 
 def _validar_sesion(request: Request):
@@ -92,9 +105,11 @@ def _validar_sesion(request: Request):
 
     cliente_seguro = usuarios.cliente_del_usuario(token)
     rol = (usuario.app_metadata or {}).get("rol")
+    if rol == "superadmin":
+        # La cuenta de plataforma no opera dentro de un taller (ni ve antecedentes)
+        raise HTTPException(status_code=403, detail="La cuenta de plataforma no opera dentro de un taller")
     usuario_taller = UsuarioTaller(id=str(getattr(usuario, "id", "") or ""), email=getattr(usuario, "email", None),
-                                   rol=rol if rol in ROLES_TALLER else "supervisor",
-                                   taller_id=str(taller_id))
+                                   rol=str(rol or "personal"), taller_id=str(taller_id))
     return cliente_seguro, taller_id, usuario_taller
 
 
@@ -115,11 +130,21 @@ def obtener_superadmin(request: Request) -> str:
     if rol != "superadmin":
         raise HTTPException(status_code=403, detail="No tienes permisos de administrador")
 
-    # Para el historial de cambios de módulos (quién hizo cada cambio)
+    # Para el historial de cambios de módulos y de roles (quién hizo cada cambio).
+    # El id se pasa a las funciones de la base, que lo vuelven a validar.
     request.state.admin_email = email_admin
+    request.state.admin_id = str(getattr(usuario, "id", "") or "")
     return token
 
 
 def email_del_admin(request: Request) -> str | None:
     """Correo del superadmin autenticado (lo guarda obtener_superadmin)."""
     return getattr(request.state, "admin_email", None)
+
+
+def id_del_admin(request: Request) -> str:
+    """Id del superadmin autenticado (lo guarda obtener_superadmin)."""
+    admin_id = getattr(request.state, "admin_id", None)
+    if not admin_id:
+        raise HTTPException(status_code=401, detail="Sesión inválida o expirada")
+    return admin_id

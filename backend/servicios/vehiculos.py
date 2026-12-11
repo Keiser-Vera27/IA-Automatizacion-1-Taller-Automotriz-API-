@@ -212,9 +212,10 @@ def ficha(placa: str, taller_id):
         o["_motivo_cierre"] = MOTIVOS_CIERRE_SIN_COBRO.get(o.get("motivo_cierre") or "", "") if o.get("estado") == ESTADO_CERRADO_SIN_COBRO else ""
 
     # ---- Alertas internas del cliente (solo personal del taller; nunca en comprobantes)
-    # Se busca por la placa y por los datos del dueño ACTUAL. Si la alerta
-    # coincide solo por la placa, la página avisa que el dueño pudo cambiar.
-    alertas = servicio_alertas.alertas_de_orden(taller_id, {
+    # Se busca por la placa y por los datos del dueño ACTUAL. Sin atribución
+    # (solo placa, nombre, teléfono no confiable...) solo viaja el nombre de
+    # referencia y qué dato coincidió: la ficha pide verificar la identidad.
+    alertas = servicio_alertas.alertas_para_mostrar(taller_id, {
         "vehiculo": placa, "cliente": dueno["nombre"], "cedula": dueno["cedula"], "telefono": dueno["telefono"]})
 
     return {"vehiculo": vehiculo, "dueno": dueno, "resumen": resumen, "garantias": garantias, "ordenes": ordenes,

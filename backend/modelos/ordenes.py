@@ -233,9 +233,12 @@ class SolicitudUnificada(BaseModel):
     precios: dict[str, dict[str, float]] | None = None
     # El usuario confirmó que quiere enviar otra vez el mismo mensaje (ver servicios/repeticiones.py)
     confirmar_repetido: bool = False
-    # Ventana "Cliente con alerta": ids de las alertas que el usuario vio y
-    # decidió continuar de todos modos (ver servicios/alertas.py)
+    # Ventana "Cliente con alerta" (ver servicios/alertas.py, revisar_ingreso):
+    # ids de las alertas que el usuario confirmó (nivel 1) o autorizó (nivel 2)...
     alertas_confirmadas: list[int] | None = Field(default=None, max_length=10)
+    # ...y su verificación de identidad: {alerta_id: "misma" | "otra"}.
+    # Quién decide NUNCA viaja aquí: sale de la sesión.
+    alertas_identidad: dict[int, Literal["misma", "otra"]] | None = Field(default=None, max_length=10)
 
 
 class RouterIntencion(BaseModel):
